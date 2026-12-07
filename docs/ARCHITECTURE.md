@@ -2,7 +2,7 @@
 
 How the demo is put together, with screenshots of it running. The screenshots were taken from the Android app in this repository, running on an Android 14 emulator.
 
-For the framework's own internals (the host's decorator stack, the SQL layers, the store bridge) see [the framework README](https://github.com/AdityaGhosh2002/superapp-framework#readme).
+For the framework's own internals (the host's decorator stack, the SQL layers, the store bridge) see [the framework README](https://github.com/AdityaGhosh2002/lynx-superapp#readme).
 
 - [What runs where](#what-runs-where)
 - [Starting up](#starting-up)

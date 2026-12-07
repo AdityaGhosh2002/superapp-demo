@@ -1,6 +1,6 @@
 # Super-app demo: an arcade
 
-A small arcade super app built on [`lynx-superapp`](https://github.com/AdityaGhosh2002/superapp-framework#readme): a Lynx **shell**, a Modern.js **registry** server, eight independently built **mini-apps**, and a native **Android app**.
+A small arcade super app built on [`lynx-superapp`](https://github.com/AdityaGhosh2002/lynx-superapp#readme): a Lynx **shell**, a Modern.js **registry** server, eight independently built **mini-apps**, and a native **Android app**.
 
 Its job is to show the framework doing real work: an open-source HTML5 game runs unmodified in one mini-app, another mini-app is its on-screen keyboard, others keep the scores, and none of them imports another.
 
