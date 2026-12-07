@@ -88,7 +88,7 @@ Only mini-apps whose registry entry lists `sql` can touch the database; the `pla
 
 ## Running it
 
-Requires Node and npm. The framework is installed from the sibling folder `../framework` (see below).
+Requires Node and npm. The framework, [`lynx-superapp`](https://www.npmjs.com/package/lynx-superapp), is installed from npm like any other dependency.
 
 ```sh
 npm install
@@ -120,12 +120,13 @@ The app can also load a different shell from a URL, which is how the examples re
 adb shell am start -n com.superapp.demo/.MainActivity --es bundle http://<computer>:3000/main.lynx.bundle
 ```
 
-### After changing the framework
+### Trying a local change to the framework
 
-npm installs the framework as a copy, so pull changes in with:
+With the framework repository cloned next to this one:
 
 ```sh
-npm run framework:update
+npm install ../lynx-superapp --install-links   # a copy of the local checkout
+npm install lynx-superapp@^0.1.0               # back to the published version
 ```
 
 ## What has been verified

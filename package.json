@@ -13,14 +13,10 @@
     "test": "npm test --workspaces --if-present",
     "services": "concurrently -n registry,snake,dodge,controller,highscore,arcade,dashboard,promo,leaderboard \"npm run dev -w @superapp/demo-registry\" \"npm run serve -w @superapp/demo-snake\" \"npm run serve -w @superapp/demo-dodge\" \"npm run serve -w @superapp/demo-controller\" \"npm run serve -w @superapp/demo-highscore\" \"npm run serve -w @superapp/demo-arcade\" \"npm run serve -w @superapp/demo-dashboard\" \"npm run serve -w @superapp/demo-promo\" \"npm run serve -w @superapp/demo-leaderboard\"",
     "shell": "npm run dev -w @superapp/demo-shell",
-    "apk": "npm run build -w @superapp/demo-shell && node android/build-apk.mjs",
-    "framework:update": "npm install lynx-superapp@file:../framework --install-links"
+    "apk": "npm run build -w @superapp/demo-shell && node android/build-apk.mjs"
   },
   "dependencies": {
-    "lynx-superapp": "file:../framework"
-  },
-  "overrides": {
-    "lynx-superapp": "$lynx-superapp"
+    "lynx-superapp": "^0.1.0"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
