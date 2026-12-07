@@ -1,4 +1,4 @@
-import type { MiniAppProps } from '@superapp/framework';
+import type { MiniAppProps } from 'lynx-superapp';
 
 import './App.css';
 import { NO_SCORES, useScores } from './store.js';

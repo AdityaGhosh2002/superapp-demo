@@ -1,10 +1,10 @@
-import type { SqlEngine } from '@superapp/framework/host';
+import type { SqlEngine } from 'lynx-superapp/host';
 import {
   SqliteEngine,
   base64ToBytes,
   bytesToBase64,
-} from '@superapp/framework/sqlite';
-import type { SnapshotStore } from '@superapp/framework/sqlite';
+} from 'lynx-superapp/sqlite';
+import type { SnapshotStore } from 'lynx-superapp/sqlite';
 
 /**
  * Keeps the latest copy of the database on the registry server. The server

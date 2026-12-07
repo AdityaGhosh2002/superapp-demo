@@ -1,5 +1,5 @@
 import { useState } from '@lynx-js/react';
-import { MiniAppView, useSuperApp } from '@superapp/framework/host';
+import { MiniAppView, useSuperApp } from 'lynx-superapp/host';
 
 import './App.css';
 import { Inspector } from './Inspector.js';

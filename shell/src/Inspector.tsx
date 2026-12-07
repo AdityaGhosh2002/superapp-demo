@@ -1,4 +1,4 @@
-import { useSuperApp } from '@superapp/framework/host';
+import { useSuperApp } from 'lynx-superapp/host';
 
 import { useCallLog } from './callLog.js';
 import type { LoggedCall } from './callLog.js';

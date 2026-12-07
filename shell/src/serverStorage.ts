@@ -1,4 +1,4 @@
-import type { StorageAdapter } from '@superapp/framework/host';
+import type { StorageAdapter } from 'lynx-superapp/host';
 
 /**
  * Keeps mini-app storage on the registry server instead of in memory, so data

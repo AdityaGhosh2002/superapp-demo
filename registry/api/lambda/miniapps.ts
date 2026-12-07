@@ -1,6 +1,6 @@
 import { useHonoContext } from '@modern-js/server-runtime';
-import type { RegistryResponse } from '@superapp/framework';
-import { resolveRegistry } from '@superapp/framework/registry';
+import type { RegistryResponse } from 'lynx-superapp';
+import { resolveRegistry } from 'lynx-superapp/registry';
 import { MINIAPPS } from '../../shared/registry';
 
 /** GET /api/miniapps — the list of mini-apps the shell can load. */

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-import { KEYBOARD_BRIDGE_SCRIPT } from '@superapp/framework/webview/scripts';
+import { KEYBOARD_BRIDGE_SCRIPT } from 'lynx-superapp/webview/scripts';
 import { SNAKE_ADAPTER_SCRIPT } from '../src/snakeAdapter.ts';
 
 const html = readFileSync(new URL('../src/vendor/snake.html', import.meta.url), 'utf8');

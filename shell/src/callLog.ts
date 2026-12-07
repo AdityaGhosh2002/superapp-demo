@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from '@lynx-js/react';
-import { traceHostCalls } from '@superapp/framework/host';
-import type { HostCall } from '@superapp/framework/host';
+import { traceHostCalls } from 'lynx-superapp/host';
+import type { HostCall } from 'lynx-superapp/host';
 
 const MAX_CALLS = 60;
 

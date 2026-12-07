@@ -1,4 +1,4 @@
-import type { MiniAppManifest } from '@superapp/framework';
+import type { MiniAppManifest } from 'lynx-superapp';
 
 /** What this shell shows while any mini-app loads. */
 export function renderLoading(app: MiniAppManifest) {

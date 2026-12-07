@@ -1,6 +1,6 @@
 import { useState } from '@lynx-js/react';
-import type { HostApi, MiniAppProps } from '@superapp/framework';
-import { isPermissionError } from '@superapp/framework/miniapp';
+import type { HostApi, MiniAppProps } from 'lynx-superapp';
+import { isPermissionError } from 'lynx-superapp/miniapp';
 
 import './App.css';
 

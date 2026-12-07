@@ -1,4 +1,4 @@
-import type { RegistryEntry } from '@superapp/framework/registry';
+import type { RegistryEntry } from 'lynx-superapp/registry';
 
 /**
  * The demo's mini-apps. Each port matches that mini-app's lynx.config.ts.

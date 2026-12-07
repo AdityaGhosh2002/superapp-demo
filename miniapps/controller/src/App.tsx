@@ -1,4 +1,4 @@
-import type { HostApi, MiniAppProps } from '@superapp/framework';
+import type { HostApi, MiniAppProps } from 'lynx-superapp';
 
 import './App.css';
 

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 
-import { KEYBOARD_BRIDGE_SCRIPT } from '@superapp/framework/webview/scripts';
+import { KEYBOARD_BRIDGE_SCRIPT } from 'lynx-superapp/webview/scripts';
 
 const html = readFileSync(new URL('../src/game/dodge.html', import.meta.url), 'utf8');
 const gameScript = /<script>([\s\S]*)<\/script>/.exec(html)[1];

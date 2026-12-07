@@ -23,7 +23,7 @@ flowchart TB
       Native["MainActivity + Lynx SDK<br/>(fetches bundles with OkHttp)"]
       subgraph LynxRuntime["Lynx runtime"]
         Shell["Shell bundle<br/>(packed in the APK)"]
-        FW["@superapp/framework<br/>host services + SQLite engine"]
+        FW["lynx-superapp<br/>host services + SQLite engine"]
         Mini["8 mini-app bundles<br/>(downloaded at run time)"]
       end
     end
@@ -179,7 +179,7 @@ sequenceDiagram
 
 ## Shared state through store bridges
 
-The framework does not own the mini-apps' state. Each mini-app has a private store in the library it prefers, and `bridgeStore` from `@superapp/framework/miniapp` connects chosen parts of it to the shell.
+The framework does not own the mini-apps' state. Each mini-app has a private store in the library it prefers, and `bridgeStore` from `lynx-superapp/miniapp` connects chosen parts of it to the shell.
 
 ```mermaid
 flowchart LR

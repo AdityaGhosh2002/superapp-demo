@@ -1,4 +1,4 @@
-import type { HostApi } from '@superapp/framework';
+import type { HostApi } from 'lynx-superapp';
 
 /**
  * The `plays` table in the shared database: one row per finished game.

@@ -1,7 +1,7 @@
 import '@lynx-js/preact-devtools';
 import '@lynx-js/react/debug';
 import { root } from '@lynx-js/react';
-import { SuperAppProvider, buildRegistryUrl } from '@superapp/framework/host';
+import { SuperAppProvider, buildRegistryUrl } from 'lynx-superapp/host';
 
 import { App } from './App.js';
 import { recordHostCalls } from './callLog.js';

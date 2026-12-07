@@ -1,5 +1,5 @@
 import { get as listMiniApps } from '@api/miniapps';
-import type { MiniAppManifest } from '@superapp/framework';
+import type { MiniAppManifest } from 'lynx-superapp';
 import { useEffect, useState } from 'react';
 import './index.css';
 

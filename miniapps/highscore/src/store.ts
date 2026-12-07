@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from '@lynx-js/react';
-import type { HostApi } from '@superapp/framework';
-import { bridgeStore } from '@superapp/framework/miniapp';
+import type { HostApi } from 'lynx-superapp';
+import { bridgeStore } from 'lynx-superapp/miniapp';
 import { createStore } from 'zustand/vanilla';
 
 const HISTORY_LENGTH = 10;

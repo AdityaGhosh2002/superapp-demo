@@ -2,7 +2,7 @@
   "name": "superapp-demo",
   "version": "0.1.0",
   "private": true,
-  "description": "An arcade super app built on @superapp/framework: a shell, a registry, eight mini-apps and an Android app.",
+  "description": "An arcade super app built on lynx-superapp: a shell, a registry, eight mini-apps and an Android app.",
   "workspaces": [
     "registry",
     "shell",
@@ -14,13 +14,13 @@
     "services": "concurrently -n registry,snake,dodge,controller,highscore,arcade,dashboard,promo,leaderboard \"npm run dev -w @superapp/demo-registry\" \"npm run serve -w @superapp/demo-snake\" \"npm run serve -w @superapp/demo-dodge\" \"npm run serve -w @superapp/demo-controller\" \"npm run serve -w @superapp/demo-highscore\" \"npm run serve -w @superapp/demo-arcade\" \"npm run serve -w @superapp/demo-dashboard\" \"npm run serve -w @superapp/demo-promo\" \"npm run serve -w @superapp/demo-leaderboard\"",
     "shell": "npm run dev -w @superapp/demo-shell",
     "apk": "npm run build -w @superapp/demo-shell && node android/build-apk.mjs",
-    "framework:update": "npm install @superapp/framework@file:../framework --install-links"
+    "framework:update": "npm install lynx-superapp@file:../framework --install-links"
   },
   "dependencies": {
-    "@superapp/framework": "file:../framework"
+    "lynx-superapp": "file:../framework"
   },
   "overrides": {
-    "@superapp/framework": "$@superapp/framework"
+    "lynx-superapp": "$lynx-superapp"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

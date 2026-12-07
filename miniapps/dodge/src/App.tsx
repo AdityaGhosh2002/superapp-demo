@@ -1,11 +1,11 @@
-import type { MiniAppProps } from '@superapp/framework';
-import { useHostEvent } from '@superapp/framework/miniapp';
+import type { MiniAppProps } from 'lynx-superapp';
+import { useHostEvent } from 'lynx-superapp/miniapp';
 import {
   KEYBOARD_BRIDGE_SCRIPT,
   keyPressScript,
   useWebview,
-} from '@superapp/framework/webview';
-import type { KeyPhase } from '@superapp/framework/webview';
+} from 'lynx-superapp/webview';
+import type { KeyPhase } from 'lynx-superapp/webview';
 
 import './App.css';
 import dodgeHtml from './game/dodge.html?raw';
