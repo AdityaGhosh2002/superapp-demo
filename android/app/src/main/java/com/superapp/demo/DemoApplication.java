@@ -1,0 +1,36 @@
+package com.superapp.demo;
+
+import android.app.Application;
+
+import com.facebook.drawee.backends.pipeline.Fresco;
+import com.facebook.imagepipeline.core.ImagePipelineConfig;
+import com.facebook.imagepipeline.memory.PoolConfig;
+import com.facebook.imagepipeline.memory.PoolFactory;
+import com.lynx.service.http.LynxHttpService;
+import com.lynx.service.image.LynxImageService;
+import com.lynx.service.log.LynxLogService;
+import com.lynx.tasm.LynxEnv;
+import com.lynx.tasm.service.LynxServiceCenter;
+
+/** Starts the Lynx engine once, before any screen is created. */
+public class DemoApplication extends Application {
+    @Override
+    public void onCreate() {
+        super.onCreate();
+
+        // Images are drawn through Fresco.
+        PoolFactory pools = new PoolFactory(PoolConfig.newBuilder().build());
+        Fresco.initialize(
+                getApplicationContext(),
+                ImagePipelineConfig.newBuilder(getApplicationContext())
+                        .setPoolFactory(pools)
+                        .build());
+
+        // Services the engine looks up: images, logging, and JavaScript `fetch`.
+        LynxServiceCenter.inst().registerService(LynxImageService.getInstance());
+        LynxServiceCenter.inst().registerService(LynxLogService.INSTANCE);
+        LynxServiceCenter.inst().registerService(LynxHttpService.INSTANCE);
+
+        LynxEnv.inst().init(this, null, null, null);
+    }
+}

@@ -1,0 +1,55 @@
+import type { SqlEngine } from '@superapp/framework/host';
+import {
+  SqliteEngine,
+  base64ToBytes,
+  bytesToBase64,
+} from '@superapp/framework/sqlite';
+import type { SnapshotStore } from '@superapp/framework/sqlite';
+
+/**
+ * Keeps the latest copy of the database on the registry server. The server
+ * only stores the file: every query runs in the app.
+ */
+class ServerSnapshots implements SnapshotStore {
+  private readonly endpoint: string;
+
+  constructor(endpoint: string) {
+    this.endpoint = endpoint;
+  }
+
+  async load(): Promise<Uint8Array | null> {
+    const response = await fetch(this.endpoint);
+    if (!response.ok) {
+      throw new Error(`could not load the database: status ${response.status}`);
+    }
+    const { snapshot } = (await response.json()) as { snapshot: string | null };
+    return snapshot ? base64ToBytes(snapshot) : null;
+  }
+
+  async save(database: Uint8Array): Promise<void> {
+    const response = await fetch(this.endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ snapshot: bytesToBase64(database) }),
+    });
+    const result = response.ok
+      ? ((await response.json()) as { ok: boolean; error?: string })
+      : { ok: false, error: `status ${response.status}` };
+    if (!result.ok) {
+      throw new Error(result.error ?? 'the server refused the database');
+    }
+  }
+}
+
+/**
+ * The engine behind `host.sql`: SQLite running inside the app. Passed to
+ * `SuperAppProvider` as `sql`, which calls it the first time a mini-app runs
+ * SQL. Without an endpoint the database is kept in memory only.
+ */
+export function createSharedDatabase(endpoint: string | undefined): SqlEngine {
+  // SQLite is only needed where mini-app code runs, not on the thread that draws.
+  'background only';
+  return new SqliteEngine({
+    snapshots: endpoint ? new ServerSnapshots(endpoint) : undefined,
+  });
+}

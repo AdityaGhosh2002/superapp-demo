@@ -1,0 +1,230 @@
+/* Lynx does not inherit text styles by default, so every <text> gets a class. */
+
+.Shell {
+  width: 100%;
+  height: 100vh;
+  background-color: #111418;
+}
+
+.Home {
+  width: 100%;
+  height: 100%;
+  padding: 48px 16px 16px;
+}
+
+.Home__header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.Pill {
+  margin-left: 8px;
+  padding: 6px 14px;
+  border-radius: 16px;
+  background-color: #2f3640;
+}
+
+.Pill__text {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.Toast {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 40px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background-color: #e3e6ea;
+}
+
+.Toast__text {
+  font-size: 14px;
+  font-weight: 600;
+  color: #111418;
+}
+
+.Home__title {
+  flex: 1;
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.Home__note {
+  margin-top: 24px;
+  font-size: 15px;
+  color: #8b93a1;
+}
+
+.Notice {
+  margin-top: 24px;
+  padding: 16px;
+  border-radius: 12px;
+  background-color: #2a1a1a;
+}
+
+.Notice__title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ff8a80;
+}
+
+.Notice__body {
+  margin-top: 6px;
+  font-size: 13px;
+  color: #d7b9b6;
+}
+
+.Button {
+  margin-top: 14px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background-color: #2f3640;
+  align-self: flex-start;
+}
+
+.Button__text {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.Widget {
+  margin-bottom: 12px;
+  border-radius: 14px;
+  background-color: #1b2027;
+  overflow: hidden;
+}
+
+.Page {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: #111418;
+}
+
+.Page__bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 48px 16px 12px;
+  background-color: #1b2027;
+}
+
+.Page__back {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background-color: #2f3640;
+}
+
+.Page__backText {
+  font-size: 14px;
+  color: #ffffff;
+}
+
+.Page__title {
+  margin-left: 12px;
+  font-size: 18px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.Page__body {
+  flex: 1;
+  width: 100%;
+}
+
+.Remote__state {
+  display: flex;
+  flex-direction: column;
+  padding: 20px 16px;
+}
+
+.Remote__title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #ff8a80;
+}
+
+.Remote__hint {
+  margin-top: 4px;
+  font-size: 13px;
+  color: #8b93a1;
+}
+
+.Remote__retry {
+  margin-top: 12px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background-color: #2f3640;
+  align-self: flex-start;
+}
+
+.Remote__retryText {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.Log {
+  flex: 1;
+  width: 100%;
+  padding: 12px 16px;
+}
+
+.Log__summary {
+  margin-bottom: 10px;
+  font-size: 13px;
+  color: #8b93a1;
+}
+
+.Log__row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #262c35;
+}
+
+.Log__dot {
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  border-radius: 4px;
+}
+
+.Log__caller {
+  width: 86px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e3e6ea;
+}
+
+.Log__method {
+  flex: 1;
+  font-size: 13px;
+  color: #c9d2de;
+}
+
+.Log__denied {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ff8a80;
+}
+
+.Log__time {
+  margin-left: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #7fd6a4;
+}

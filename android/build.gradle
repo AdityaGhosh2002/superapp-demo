@@ -1,0 +1,18 @@
+plugins {
+    id 'com.android.application' version '8.7.3' apply false
+}
+
+// Optional: `build.dir=<folder>` in local.properties moves all build output
+// there. Use it when this project sits in a synced folder such as OneDrive,
+// which locks files while it syncs them and makes builds fail at random.
+def local = new Properties()
+def localFile = rootProject.file('local.properties')
+if (localFile.exists()) {
+    localFile.withInputStream { local.load(it) }
+}
+def buildRoot = local.getProperty('build.dir')
+if (buildRoot) {
+    allprojects {
+        layout.buildDirectory = file("${buildRoot}/${project.name}")
+    }
+}

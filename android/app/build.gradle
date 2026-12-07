@@ -1,0 +1,81 @@
+plugins {
+    id 'com.android.application'
+}
+
+def lynxVersion = '4.2.0'
+
+// The shell is built by `npm run build -w @superapp/demo-shell`; its bundle is
+// the only JavaScript packed into the APK. Mini-apps are downloaded at runtime.
+def shellBundle = file('../../shell/dist/main.lynx.bundle')
+def shellAssets = layout.buildDirectory.dir('generated/shell-assets')
+
+def copyShellBundle = tasks.register('copyShellBundle', Copy) {
+    doFirst {
+        if (!shellBundle.exists()) {
+            throw new GradleException(
+                "Shell bundle not found at ${shellBundle}. Run: npm run build -w @superapp/demo-shell")
+        }
+    }
+    from shellBundle
+    into shellAssets
+}
+
+android {
+    namespace 'com.superapp.demo'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.superapp.demo'
+        minSdk 24
+        targetSdk 34
+        versionCode 1
+        versionName '0.1.0'
+    }
+
+    sourceSets {
+        main.assets.srcDir shellAssets
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.named('preBuild') { dependsOn copyShellBundle }
+
+// The finished APK is copied to demo/android/dist, wherever the build ran.
+def publishDebugApk = tasks.register('publishDebugApk', Copy) {
+    from layout.buildDirectory.dir('outputs/apk/debug')
+    include 'app-debug.apk'
+    into rootProject.file('dist')
+}
+tasks.matching { it.name == 'assembleDebug' }.configureEach { finalizedBy publishDebugApk }
+
+dependencies {
+    // The Lynx engine and its JavaScript runtime
+    implementation "org.lynxsdk.lynx:lynx:${lynxVersion}"
+    implementation "org.lynxsdk.lynx:lynx-jssdk:${lynxVersion}"
+    implementation "org.lynxsdk.lynx:lynx-trace:${lynxVersion}"
+    implementation 'org.lynxsdk.lynx:primjs:4.2.1'
+
+    // Extra elements, including <webview>, which the games run in
+    implementation "org.lynxsdk.lynx:xelement:${lynxVersion}"
+
+    // Services the engine needs: images, logging, and `fetch`
+    implementation "org.lynxsdk.lynx:lynx-service-image:${lynxVersion}"
+    implementation "org.lynxsdk.lynx:lynx-service-log:${lynxVersion}"
+    implementation "org.lynxsdk.lynx:lynx-service-http:${lynxVersion}"
+    implementation 'com.facebook.fresco:fresco:2.3.0'
+    implementation 'com.facebook.fresco:animated-gif:2.3.0'
+    implementation 'com.facebook.fresco:animated-webp:2.3.0'
+    implementation 'com.facebook.fresco:webpsupport:2.3.0'
+    implementation 'com.facebook.fresco:animated-base:2.3.0'
+    implementation 'com.squareup.okhttp3:okhttp:4.9.0'
+}

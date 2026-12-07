@@ -1,0 +1,98 @@
+.Bar {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 10px 16px;
+  background-color: #2b2140;
+}
+
+.Bar__cell {
+  display: flex;
+  flex-direction: column;
+  margin-right: 28px;
+}
+
+.Bar__label {
+  font-size: 12px;
+  color: #b9a8e6;
+}
+
+.Bar__value {
+  font-size: 24px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.Bar__link {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c9b6ff;
+}
+
+.Scores {
+  width: 100%;
+  height: 100%;
+  padding: 20px 16px;
+}
+
+.Scores__label {
+  font-size: 13px;
+  color: #8b93a1;
+}
+
+.Scores__game {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 28px;
+}
+
+.Scores__name {
+  margin-bottom: 10px;
+  font-size: 20px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.Scores__best {
+  margin-top: 2px;
+  font-size: 36px;
+  font-weight: 700;
+  color: #c9b6ff;
+}
+
+.Scores__heading {
+  margin-top: 14px;
+  margin-bottom: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #8b93a1;
+}
+
+.Scores__empty {
+  font-size: 14px;
+  color: #8b93a1;
+}
+
+.Row {
+  display: flex;
+  flex-direction: row;
+  justify-content: space-between;
+  padding: 12px 0;
+  border-bottom: 1px solid #262c35;
+}
+
+.Row__label {
+  font-size: 15px;
+  color: #e3e6ea;
+}
+
+.Row__score {
+  font-size: 15px;
+  font-weight: 600;
+  color: #e3e6ea;
+}
+
+.Row__score--best {
+  color: #c9b6ff;
+}

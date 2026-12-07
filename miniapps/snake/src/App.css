@@ -1,0 +1,12 @@
+.Game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background-color: #000000;
+}
+
+/* A web view needs a fixed size. rpx scales with the screen: 750rpx is its full width. */
+.Game__view {
+  width: 660rpx;
+  height: 660rpx;
+}

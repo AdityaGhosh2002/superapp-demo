@@ -1,0 +1,91 @@
+import { useState } from '@lynx-js/react';
+import { MiniAppView, useSuperApp } from '@superapp/framework/host';
+
+import './App.css';
+import { Inspector } from './Inspector.js';
+
+/**
+ * The shell knows no mini-app by name. The home screen is whatever the
+ * registry tags `home`; everything else is opened by the mini-apps themselves.
+ */
+export function App() {
+  const { status, error, registryUrl, reload, widgets, host, route, toast, user } =
+    useSuperApp();
+  const [inspecting, setInspecting] = useState(false);
+
+  const home = widgets.filter((app) => app.tags?.includes('home'));
+
+  return (
+    <view className="Shell">
+      <scroll-view className="Home" scroll-orientation="vertical">
+        <view className="Home__header">
+          <text className="Home__title">
+            {user ? `Hi, ${user.name}` : 'Super App'}
+          </text>
+          <view className="Pill" bindtap={() => setInspecting(true)}>
+            <text className="Pill__text">Host calls</text>
+          </view>
+        </view>
+
+        {status === 'loading' && (
+          <text className="Home__note">Loading mini-apps…</text>
+        )}
+
+        {status === 'error' && (
+          <view className="Notice">
+            <text className="Notice__title">Could not reach the registry</text>
+            <text className="Notice__body">{registryUrl}</text>
+            <text className="Notice__body">{error}</text>
+            <view className="Button" bindtap={reload}>
+              <text className="Button__text">Try again</text>
+            </view>
+          </view>
+        )}
+
+        {/* Embedded mini-apps, in registry order. */}
+        {home.map((app) => (
+          <view key={app.id} className="Widget">
+            <MiniAppView app={app} mode="embedded" />
+          </view>
+        ))}
+      </scroll-view>
+
+      {/* Route mini-apps: a page over the home screen, which stays mounted. */}
+      {route && (
+        <view className="Page">
+          <view className="Page__bar">
+            <view className="Page__back" bindtap={host.back}>
+              <text className="Page__backText">Back</text>
+            </view>
+            <text className="Page__title">{route.app?.name ?? route.id}</text>
+          </view>
+          <view className="Page__body">
+            {route.app ? (
+              <MiniAppView
+                key={route.key}
+                app={route.app}
+                mode="route"
+                params={route.params}
+              />
+            ) : (
+              <view className="Remote__state">
+                <text className="Remote__title">
+                  No mini-app named "{route.id}" can be opened as a page
+                </text>
+              </view>
+            )}
+          </view>
+        </view>
+      )}
+
+      {inspecting && <Inspector onClose={() => setInspecting(false)} />}
+
+      {/* Requested by a mini-app through host.toast; the shell owns the look. */}
+      {toast && (
+        <view className="Toast">
+          <text className="Toast__text">{toast.message}</text>
+        </view>
+      )}
+    </view>
+  );
+}

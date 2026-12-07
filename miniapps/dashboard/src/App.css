@@ -1,0 +1,155 @@
+.Library {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 16px 6px;
+}
+
+.Library__header {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.Library__title {
+  font-size: 18px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.Library__link {
+  font-size: 13px;
+  font-weight: 600;
+  color: #8fb4ff;
+}
+
+.GameCard {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  margin-bottom: 10px;
+  padding: 12px;
+  border-radius: 12px;
+  background-color: #232a33;
+}
+
+.GameCard__icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.GameCard__letter {
+  font-size: 22px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.GameCard__body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin: 0 12px;
+}
+
+.GameCard__name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.GameCard__description {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #8b93a1;
+}
+
+.GameCard__stats {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #c9d2de;
+}
+
+.GameCard__play {
+  padding: 8px 14px;
+  border-radius: 16px;
+  background-color: #3b6fd9;
+}
+
+.GameCard__playText {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.Stats {
+  width: 100%;
+  height: 100%;
+  padding: 20px 16px;
+}
+
+.Stats__summary {
+  display: flex;
+  flex-direction: row;
+}
+
+.Stats__figure {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin-right: 10px;
+  padding: 14px;
+  border-radius: 12px;
+  background-color: #232a33;
+}
+
+.Stats__number {
+  font-size: 32px;
+  font-weight: 700;
+  color: #ffffff;
+}
+
+.Stats__caption {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #8b93a1;
+}
+
+.Stats__heading {
+  margin-top: 26px;
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #8b93a1;
+}
+
+.Stats__row {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #262c35;
+}
+
+.Stats__name {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 600;
+  color: #e3e6ea;
+}
+
+.Stats__cell {
+  margin-left: 14px;
+  font-size: 13px;
+  color: #c9d2de;
+}
+
+.Stats__empty {
+  font-size: 14px;
+  color: #8b93a1;
+}

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Dodge</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+  html, body {
+    height: 100%;
+    margin: 0;
+  }
+  body {
+    background: #0b0e13;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    width: 100vmin;
+    height: 100vmin;
+    box-sizing: border-box;
+    border: 1px solid #2f3640;
+  }
+  </style>
+</head>
+<body>
+<canvas width="400" height="400" id="game"></canvas>
+<script>
+// Dodge: hold the left and right arrow keys to slide out of the way of the
+// falling blocks. Every block that gets past you is a point. Written for this
+// demo; it reports its score with window.postMessage so whatever embeds it
+// can follow along:
+//   {"type":"score","score":N}  whenever the score changes
+//   {"type":"over","score":N}   when a block hits you, just before restarting
+var canvas = document.getElementById('game');
+var context = canvas.getContext('2d');
+
+var SIZE = 400;
+var PLAYER_WIDTH = 56;
+var PLAYER_HEIGHT = 14;
+var PLAYER_Y = SIZE - PLAYER_HEIGHT - 10;
+var PLAYER_SPEED = 7;
+var BLOCK = 26;
+// Run the game at about 60 steps a second, whatever the screen's refresh rate.
+var STEP_MS = 15;
+
+var player, blocks, score, steps;
+var held = { left: false, right: false };
+var lastStep = -1000;
+
+function report(type) {
+  window.postMessage(JSON.stringify({ type: type, score: score }));
+}
+
+function reset() {
+  player = { x: (SIZE - PLAYER_WIDTH) / 2 };
+  blocks = [];
+  score = 0;
+  steps = 0;
+  report('score');
+}
+
+function step() {
+  steps++;
+
+  if (held.left) player.x -= PLAYER_SPEED;
+  if (held.right) player.x += PLAYER_SPEED;
+  player.x = Math.max(0, Math.min(SIZE - PLAYER_WIDTH, player.x));
+
+  // Blocks come faster and more often as the score grows.
+  var every = Math.max(14, 44 - score);
+  if (steps % every === 0) {
+    blocks.push({ x: Math.floor(Math.random() * (SIZE - BLOCK)), y: -BLOCK });
+  }
+  var fall = Math.min(9, 3 + score * 0.12);
+
+  for (var i = blocks.length - 1; i >= 0; i--) {
+    var block = blocks[i];
+    block.y += fall;
+
+    var hit = block.y + BLOCK > PLAYER_Y && block.y < PLAYER_Y + PLAYER_HEIGHT &&
+      block.x + BLOCK > player.x && block.x < player.x + PLAYER_WIDTH;
+    if (hit) {
+      report('over');
+      reset();
+      return;
+    }
+
+    if (block.y > SIZE) {
+      blocks.splice(i, 1);
+      score++;
+      report('score');
+    }
+  }
+}
+
+function draw() {
+  context.clearRect(0, 0, SIZE, SIZE);
+  context.fillStyle = '#e25c5c';
+  blocks.forEach(function (block) {
+    context.fillRect(block.x, block.y, BLOCK, BLOCK);
+  });
+  context.fillStyle = '#5b9bf0';
+  context.fillRect(player.x, PLAYER_Y, PLAYER_WIDTH, PLAYER_HEIGHT);
+}
+
+function loop(time) {
+  requestAnimationFrame(loop);
+  if (time - lastStep < STEP_MS) {
+    return;
+  }
+  lastStep = time;
+  step();
+  draw();
+}
+
+function setHeld(event, down) {
+  var key = event.key || { 37: 'ArrowLeft', 39: 'ArrowRight' }[event.which];
+  if (key === 'ArrowLeft') held.left = down;
+  if (key === 'ArrowRight') held.right = down;
+}
+document.addEventListener('keydown', function (event) { setHeld(event, true); });
+document.addEventListener('keyup', function (event) { setHeld(event, false); });
+
+reset();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
