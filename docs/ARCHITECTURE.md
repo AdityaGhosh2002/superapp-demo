@@ -273,7 +273,7 @@ sequenceDiagram
   Note over N,V: Offline
   S->>R: GET /api/miniapps
   R--xS: fails
-  S->>S: saved list, online = false, retry in 15 s
+  S->>S: saved list, online = false, retry in 15 s, then back off
   V->>A: snake bundle?v=0.1.0
   A--xV: no network, no kept copy: "not available offline"
   Note over N,V: Connection back
@@ -314,15 +314,34 @@ flowchart LR
 
 | File | Role |
 |---|---|
-| `DemoApplication.java` | Starts Lynx and its services; registers the `SuperAppStorage` and `SuperAppNetwork` native modules |
-| `MainActivity.java` | The one screen: a `LynxView` running the shell, its bundle fetchers, and the connectivity events |
-| `BundleSource.java` | Reads bundles from assets or over HTTP (3 s connect timeout); keeps every fetched bundle in `files/bundles` and uses that copy when the network fails |
-| `SuperAppStorageModule.java` | Key-value storage, one file per key in `files/superapp-storage`, written atomically |
-| `SuperAppNetworkModule.java`, `Connectivity.java` | Whether the phone is online, and a callback when that changes |
+| `DemoApplication.java` | Starts Lynx and its services; registers the `SuperAppStorage`, `SuperAppNetwork`, `SuperAppIntegrity` and `SuperAppNavigation` native modules |
+| `MainActivity.java` | The one screen: a `LynxView` running the shell, its bundle fetchers, the connectivity events and hardware Back; tears them down in order |
+| `BundleSource.java` | Reads bundles from assets or over HTTP (3 s connect timeout, 20 MB at most, 4 at a time, one download per URL). It checks each bundle against its `sha256=` digest, refuses empty or HTML answers, and keeps bundles in `files/bundles` (100 MB / 64 files, least recently used out first). It uses the kept copy when the network fails, but not after a 401, 403, 404 or 410. |
+| `SuperAppStorageModule.java` | Key-value storage, one file per key in `files/superapp-storage`, written atomically; read and write errors reach the shell instead of looking like a missing key |
+| `SuperAppIntegrityModule.java` | Verifies the registry's ECDSA P-256 signature with the public key in `assets/superapp-keys` |
+| `SuperAppNavigationModule.java`, `BackRouter.java` | Lets the shell take hardware Back while a mini-app page is open, and sends it the `superapp:back` event |
+| `SuperAppNetworkModule.java`, `Connectivity.java` | Whether the phone is online (a validated connection, not just a joined Wi-Fi), and a callback when that changes |
 
 - The shell is loaded from the APK's assets, so the app opens without a dev server.
 - Mini-app bundles are not in the APK, so a mini-app can be redeployed alone.
-- `adb shell am start -n com.superapp.demo/.MainActivity --es bundle <url>` loads another shell from a URL instead.
+- In debug builds only, `adb shell am start -n com.superapp.demo/.MainActivity --es bundle <url>` loads another shell from a URL instead.
+- Plain HTTP is allowed only in debug builds (`src/debug/res/xml/network_security_config.xml`); release builds need HTTPS.
+
+## Trust
+
+```mermaid
+flowchart LR
+  K["npm run keys<br/>registry/.keys"] -- private key --> R["Registry<br/>signs the list, adds bundle digests"]
+  K -- public key --> A["APK assets<br/>superapp-keys"]
+  R -- signed list --> S["Shell<br/>SignedRegistryClient"]
+  A --> I["SuperAppIntegrity<br/>verifies the signature"]
+  S <--> I
+  S -- bundle URL with sha256 --> B["BundleSource<br/>checks the bytes"]
+```
+
+- The shell accepts a list only if its signature verifies, it has not expired, and its sequence number is not lower than the last one seen, so an old list cannot be replayed.
+- Every entry must be complete and valid, with a unique id, or the whole list is refused. Mini-apps are given frozen copies of the list.
+- Every bundle URL carries the digest from the signed list, and the Android app checks the bytes before it runs or keeps them.
 
 ## Permissions
 

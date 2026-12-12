@@ -33,11 +33,16 @@ public class DemoApplication extends Application {
 
         LynxEnv.inst().init(this, null, null, null);
 
-        // Native modules lynx-superapp uses to work offline: storage on the
-        // device, and whether the device is online.
+        // Native modules lynx-superapp uses: storage on the device and whether
+        // the device is online (to work offline), and the system Back button.
         LynxEnv.inst().registerModule(
                 "SuperAppStorage", SuperAppStorageModule.class, getApplicationContext());
         LynxEnv.inst().registerModule(
                 "SuperAppNetwork", SuperAppNetworkModule.class, getApplicationContext());
+        LynxEnv.inst().registerModule(
+                "SuperAppNavigation", SuperAppNavigationModule.class, null);
+        // Checks the signature on the registry's mini-app list.
+        LynxEnv.inst().registerModule(
+                "SuperAppIntegrity", SuperAppIntegrityModule.class, getApplicationContext());
     }
 }

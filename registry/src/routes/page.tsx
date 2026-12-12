@@ -9,7 +9,14 @@ const Index = () => {
 
   useEffect(() => {
     listMiniApps()
-      .then((res) => setMiniapps(res.miniapps))
+      // Signed answers carry the list inside `signed` (see api/lambda/miniapps.ts).
+      .then((res) =>
+        setMiniapps(
+          'signed' in res
+            ? (JSON.parse(res.signed) as { miniapps: MiniAppManifest[] }).miniapps
+            : res.miniapps,
+        ),
+      )
       .catch((e: unknown) => setError(String(e)));
   }, []);
 

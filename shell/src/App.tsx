@@ -1,5 +1,6 @@
 import { useState } from '@lynx-js/react';
 import { MiniAppView, useSuperApp } from 'lynx-superapp/host';
+import type { RegistryErrorCode } from 'lynx-superapp/host';
 
 import './App.css';
 import { Inspector } from './Inspector.js';
@@ -12,6 +13,7 @@ export function App() {
   const {
     status,
     error,
+    errorCode,
     registryUrl,
     reload,
     widgets,
@@ -57,17 +59,12 @@ export function App() {
 
         {status === 'error' && (
           <view className="Notice">
-            <text className="Notice__title">
-              {online ? 'Could not reach the registry' : 'You are offline'}
-            </text>
-            {!online && (
-              <text className="Notice__body">
-                Open the app once while online to use it offline. Retrying
-                automatically.
-              </text>
+            <text className="Notice__title">{noticeTitle(errorCode)}</text>
+            <text className="Notice__body">{noticeBody(errorCode)}</text>
+            {/* Raw details name internal hosts: development builds only. */}
+            {process.env.NODE_ENV !== 'production' && (
+              <text className="Notice__body">{`${registryUrl}\n${error ?? ''}`}</text>
             )}
-            <text className="Notice__body">{registryUrl}</text>
-            <text className="Notice__body">{error}</text>
             <view className="Button" bindtap={reload}>
               <text className="Button__text">Try again</text>
             </view>
@@ -120,6 +117,27 @@ export function App() {
       )}
     </view>
   );
+}
+
+/** What to tell the user, chosen from the kind of failure, never the raw error. */
+function noticeTitle(code: RegistryErrorCode | undefined): string {
+  switch (code) {
+    case 'invalid':
+    case 'too-large':
+      return 'The mini-app list could not be used';
+    case 'http':
+      return 'The mini-app service is having a problem';
+    case 'timeout':
+      return 'The mini-app service is slow to answer';
+    default:
+      return 'You are offline';
+  }
+}
+
+function noticeBody(code: RegistryErrorCode | undefined): string {
+  return code === 'invalid' || code === 'too-large'
+    ? 'This needs a fix on the server. Retrying automatically.'
+    : 'Open the app once while online to use it offline. Retrying automatically.';
 }
 
 function formatTime(time: number): string {

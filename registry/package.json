@@ -3,7 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "modern dev",
+    "keys": "node scripts/keys.mjs",
+    "dev": "node scripts/keys.mjs && modern dev",
     "build": "modern build",
     "serve": "modern serve",
     "check": "rs check",

@@ -28,19 +28,25 @@ public class MainActivity extends Activity {
     /** The shell bundle, copied into the APK's assets by the build. */
     private static final String SHELL_BUNDLE = "main.lynx.bundle";
     /**
-     * For development: start the app with this extra to run a shell from a
+     * Debug builds only: start the app with this extra to run a shell from a
      * server instead, such as a dev server or another project's shell.
      *   adb shell am start -n com.superapp.demo/.MainActivity --es bundle http://HOST:PORT/main.lynx.bundle
+     * The activity is exported (it is the launcher), so any app could send
+     * this extra; release builds ignore it and always run the shell in assets.
      */
     private static final String EXTRA_BUNDLE = "bundle";
 
     private LynxView lynxView;
+    private BundleSource bundles;
     private Runnable stopWatchingNetwork;
+    /** Set first thing in onDestroy: callbacks arriving later do nothing. */
+    private volatile boolean destroyed;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        final BundleSource bundles = new BundleSource(this);
+        bundles = new BundleSource(this);
+        BackRouter.attach(this);
 
         LynxViewBuilder builder = new LynxViewBuilder();
 
@@ -121,13 +127,16 @@ public class MainActivity extends Activity {
         lynxView = builder.build(this);
         setContentView(lynxView, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        String override = getIntent().getStringExtra(EXTRA_BUNDLE);
+        String override = BuildConfig.DEBUG ? getIntent().getStringExtra(EXTRA_BUNDLE) : null;
+        if (override != null) {
+            Log.w(TAG, "Debug build: running the shell from " + override);
+        }
         lynxView.renderTemplateUrl(override != null ? override : SHELL_BUNDLE, "");
 
         // Tell the shell when the connection comes or goes (lynx-superapp's
         // NativeNetworkStatus listens for this event).
         stopWatchingNetwork = Connectivity.watch(this, online -> runOnUiThread(() -> {
-            if (lynxView == null) {
+            if (destroyed || lynxView == null) {
                 return;
             }
             JavaOnlyMap payload = new JavaOnlyMap();
@@ -139,10 +148,37 @@ public class MainActivity extends Activity {
         }));
     }
 
+    /** Back goes to the shell while it handles it (see BackRouter). */
+    @Override
+    public void onBackPressed() {
+        if (BackRouter.handledByShell() && lynxView != null && !destroyed) {
+            lynxView.sendGlobalEvent("superapp:back", new JavaOnlyArray());
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    /** What Back does when the shell has nothing to go back to. */
+    void closeAsBackWould() {
+        if (!destroyed && !isFinishing()) {
+            super.onBackPressed();
+        }
+    }
+
+    /**
+     * Teardown, in order: stop new callbacks (flag, network watcher, Back),
+     * stop background work, then release the Lynx view last.
+     */
     @Override
     protected void onDestroy() {
+        destroyed = true;
         if (stopWatchingNetwork != null) {
             stopWatchingNetwork.run();
+            stopWatchingNetwork = null;
+        }
+        BackRouter.detach(this);
+        if (bundles != null) {
+            bundles.shutdown();
         }
         if (lynxView != null) {
             lynxView.destroy();

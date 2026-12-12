@@ -5,7 +5,15 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 
-/** Whether the device can reach the internet, and a way to hear when that changes. */
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Whether the device can reach the internet, and a way to hear when that changes.
+ *
+ * A network counts only once Android has validated it (it reached the
+ * internet, not just a Wi-Fi access point or a captive portal). This is a
+ * hint: lynx-superapp treats whether the registry answers as the truth.
+ */
 final class Connectivity {
     interface Listener {
         void changed(boolean online);
@@ -22,7 +30,8 @@ final class Connectivity {
         NetworkCapabilities capabilities =
                 network == null ? null : manager.getNetworkCapabilities(network);
         return capabilities != null
-                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
     /** Calls `listener` whenever the answer of isOnline changes. Returns a function that stops it. */
@@ -32,12 +41,12 @@ final class Connectivity {
             return () -> {};
         }
         final Context app = context.getApplicationContext();
-        final boolean[] last = {isOnline(app)};
+        // Callbacks arrive on a system thread; the last answer is shared safely.
+        final AtomicBoolean last = new AtomicBoolean(isOnline(app));
         ConnectivityManager.NetworkCallback callback = new ConnectivityManager.NetworkCallback() {
             private void check() {
                 boolean online = isOnline(app);
-                if (online != last[0]) {
-                    last[0] = online;
+                if (last.getAndSet(online) != online) {
                     listener.changed(online);
                 }
             }

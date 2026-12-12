@@ -1,9 +1,8 @@
-import '@lynx-js/preact-devtools';
-import '@lynx-js/react/debug';
+import './devtools.js';
 import { root } from '@lynx-js/react';
 import {
   CachedRegistryClient,
-  HttpRegistryClient,
+  NativeBackButton,
   NativeNetworkStatus,
   NativeStorage,
   SuperAppProvider,
@@ -13,6 +12,7 @@ import {
 import { App } from './App.js';
 import { recordHostCalls } from './callLog.js';
 import { renderError, renderLoading } from './miniAppUi.js';
+import { AppRegistryClient } from './registryClient.js';
 import { ServerStorage } from './serverStorage.js';
 import { createSharedDatabase } from './sharedDatabase.js';
 
@@ -34,10 +34,12 @@ const databaseUrl = registryUrl.replace(/\/api\/miniapps$/, '/api/database');
 // the phone by the app itself. Elsewhere they fall back as noted.
 const storage = new NativeStorage({ fallback: new ServerStorage(storageUrl) });
 const registry = new CachedRegistryClient(
-  new HttpRegistryClient(registryUrl),
+  new AppRegistryClient(registryUrl), // signed and checked in the Android app
   new NativeStorage(), // falls back to memory: the list then lasts one session
 );
 const network = new NativeNetworkStatus();
+// In the Android app, Back closes the open mini-app page before the app.
+const backButton = new NativeBackButton();
 
 // Everything the shell customises is passed in here; the framework is not edited.
 root.render(
@@ -46,6 +48,7 @@ root.render(
     user={DEMO_USER}
     storage={storage}
     network={network}
+    backButton={backButton}
     sql={() => createSharedDatabase(databaseUrl)}
     decorators={[recordHostCalls]}
     renderLoading={renderLoading}

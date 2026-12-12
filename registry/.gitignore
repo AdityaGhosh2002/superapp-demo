@@ -31,3 +31,6 @@ modern.config.local.*
 
 # Mini-app data saved by api/lambda/storage.ts
 .data/
+
+# Registry signing keys (scripts/keys.mjs). The private key must never be committed.
+.keys/

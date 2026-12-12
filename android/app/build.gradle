@@ -33,13 +33,37 @@ android {
         versionName '0.1.0'
     }
 
+    buildFeatures {
+        // BuildConfig.DEBUG gates the development-only shell override.
+        buildConfig true
+    }
+
     sourceSets {
         main.assets.srcDir shellAssets
     }
 
+    // Release signing comes from outside the repository: environment variables
+    // or ~/.gradle/gradle.properties. Without them the release APK is unsigned.
+    def releaseKeystore = System.getenv('SUPERAPP_KEYSTORE') ?: findProperty('superappKeystore')
+    signingConfigs {
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv('SUPERAPP_KEYSTORE_PASSWORD') ?: findProperty('superappKeystorePassword')
+                keyAlias System.getenv('SUPERAPP_KEY_ALIAS') ?: findProperty('superappKeyAlias')
+                keyPassword System.getenv('SUPERAPP_KEY_PASSWORD') ?: findProperty('superappKeyPassword')
+            }
+        }
+    }
+
     buildTypes {
         release {
+            // R8 is off until Lynx's reflection-based modules are covered by
+            // keep rules and the release build is tested on a device.
             minifyEnabled false
+            if (releaseKeystore) {
+                signingConfig signingConfigs.release
+            }
         }
     }
 
@@ -49,7 +73,23 @@ android {
     }
 }
 
-tasks.named('preBuild') { dependsOn copyShellBundle }
+// The registry's public signing keys, built into the app: the app trusts a
+// mini-app list only if one of these signed it. `npm run apk` creates the
+// pair first (registry/scripts/keys.mjs); the private key never leaves the registry.
+def registryKeys = file('../../registry/.keys')
+def keyAssets = layout.buildDirectory.dir('generated/key-assets')
+def copyRegistryKeys = tasks.register('copyRegistryKeys', Copy) {
+    from(registryKeys) { include '*.public.pem' }
+    into keyAssets.map { it.dir('superapp-keys') }
+    doFirst {
+        if (!registryKeys.isDirectory()) {
+            logger.warn("No registry keys in ${registryKeys}: the app will refuse every mini-app list. Run: npm run keys -w @superapp/demo-registry")
+        }
+    }
+}
+android.sourceSets.main.assets.srcDir keyAssets
+
+tasks.named('preBuild') { dependsOn copyShellBundle, copyRegistryKeys }
 
 // The finished APK is copied to demo/android/dist, wherever the build ran.
 def publishDebugApk = tasks.register('publishDebugApk', Copy) {

@@ -126,9 +126,9 @@ How the parts split the work:
 
 | Part | Does |
 |---|---|
-| `lynx-superapp` | saves the mini-app list, knows when the shell is offline, retries every 15 s and when the phone reconnects, retries failed mini-apps, loads a mini-app whose version changed |
+| `lynx-superapp` | saves the mini-app list, knows when the shell is offline, retries with back-off (15 s, doubling to 2 min) and when the phone reconnects, retries failed mini-apps, loads a mini-app whose version changed |
 | Shell ([index.tsx](shell/src/index.tsx), [App.tsx](shell/src/App.tsx)) | chooses device storage, shows the offline banner and the "not available offline" message |
-| Android app ([android/](android/app/src/main/java/com/superapp/demo)) | `SuperAppStorage` and `SuperAppNetwork` native modules, the `superapp:network` event, and a bundle fetcher that keeps every bundle and uses the kept copy when the network fails |
+| Android app ([android/](android/app/src/main/java/com/superapp/demo)) | `SuperAppStorage` and `SuperAppNetwork` native modules, the `superapp:network` event, and a bundle fetcher that checks each bundle's digest, keeps it, and uses the kept copy when the network fails |
 
 To deploy a new version of a mini-app, rebuild it and bump its `version` in [registry/shared/registry.ts](registry/shared/registry.ts): phones pick it up the next time they reach the registry.
 
@@ -145,11 +145,29 @@ The shell bundle is packed into the APK; mini-apps are downloaded at run time fr
 
 The app keeps its data on the phone, so scores saved on the registry server by an older build (or by Lynx Explorer) do not appear in it.
 
-The app can also load a different shell from a URL, which is how the examples repository is run in it:
+A debug build can also load a different shell from a URL, which is how the examples repository is run in it. Release builds ignore this extra, so another app cannot swap the shell.
 
 ```sh
 adb shell am start -n com.superapp.demo/.MainActivity --es bundle http://<computer>:3000/main.lynx.bundle
 ```
+
+Hardware Back closes the open mini-app page first, and leaves the app only from the home screen.
+
+### Signed mini-app list
+
+The Android app accepts only a mini-app list signed by the registry, and runs only bundles whose bytes match the digest that list gives for them. That holds even over plain HTTP.
+
+- `npm run keys` (run for you by `npm run apk` and by the registry's `dev` script) creates an ECDSA P-256 pair in `registry/.keys/`. The folder is git-ignored. Never commit the private key.
+- The registry ([miniapps.ts](registry/api/lambda/miniapps.ts)) signs each answer with the private key. It adds an `integrity` digest for each built bundle and leaves out mini-apps that have not been built.
+- The APK carries the public key in `assets/superapp-keys/demo-1.public.pem`. `SuperAppIntegrity` verifies the signature natively. [BundleSource.java](android/app/src/main/java/com/superapp/demo/BundleSource.java) checks each bundle's SHA-256 before it runs or keeps it, both for fresh downloads and for kept copies.
+- A list that is tampered with, expired, or older than one already seen is refused. The shell then says the list could not be used. A bundle that does not match its digest fails alone; the other mini-apps keep working.
+- To rotate the key, delete `registry/.keys`, then run `npm run apk` again and reinstall the app.
+
+Lynx Explorer has no verifier module, so there the shell uses the plain unsigned list.
+
+### Release builds
+
+`assembleRelease` signs with a keystore given by the `SUPERAPP_KEYSTORE`, `SUPERAPP_KEYSTORE_PASSWORD`, `SUPERAPP_KEY_ALIAS` and `SUPERAPP_KEY_PASSWORD` environment variables or Gradle properties. Release builds allow HTTPS only; plain HTTP to the dev servers is allowed only in debug builds. R8 shrinking is still off, and a release build has not been tested end to end.
 
 ### Trying a local change to the framework
 
@@ -157,13 +175,13 @@ With the framework repository cloned next to this one:
 
 ```sh
 npm install ../lynx-superapp --install-links   # a copy of the local checkout
-npm install lynx-superapp@^0.1.0               # back to the published version
+npm install lynx-superapp@^0.3.0               # back to the published version
 ```
 
 ## What has been verified
 
 On the Android emulator (Android 14, x86_64) with the APK built here: the home screen, both games with the on-screen controller, live scores, high-score toasts, the stats page, the SQL leaderboard, data surviving an app restart, and updating a mini-app without rebuilding the APK. For offline use: losing the connection with the app open, restarting in airplane mode, opening cached and never-opened mini-apps offline, reconnecting (automatic retry and an updated mini-app), and the server going down while the phone stays online. It has not been run on a physical phone or on iOS, and the query times in the screenshots are laptop speeds.
 
-The Android back key closes the app instead of going back a page; use the shell's Back button.
+Also on the emulator: the signed list is accepted, a list tampered with after signing is refused, a bundle with a wrong digest fails alone, and hardware Back closes a page and then the app.
 
-Everything here is demo-grade: the signed-in user is hard-coded, the registry server has no authentication, and the app allows plain HTTP.
+Everything here is demo-grade: the signed-in user is hard-coded, the registry server has no authentication, and debug builds allow plain HTTP to the dev servers. Data on the phone is not encrypted.

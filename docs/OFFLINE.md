@@ -52,14 +52,14 @@ flowchart LR
 [index.tsx](../shell/src/index.tsx) wraps the HTTP registry client in `CachedRegistryClient`:
 
 ```tsx
-const registry = new CachedRegistryClient(new HttpRegistryClient(registryUrl), new NativeStorage());
+const registry = new CachedRegistryClient(new AppRegistryClient(registryUrl), new NativeStorage());
 ```
 
-Each successful fetch saves `{miniapps, fetchedAt}` on the phone. If a fetch fails and a saved copy exists, the shell uses the saved copy and records that it came from the cache. That record is where the banner's time comes from. If nothing was ever saved, the error is shown as before.
+`AppRegistryClient` ([registryClient.ts](../shell/src/registryClient.ts)) fetches the signed list and checks it. Each successful fetch saves `{miniapps, fetchedAt}` on the phone; only a list that passed the checks is saved, and the saved copy is checked again when it is read. If a fetch fails and a saved copy exists, the shell uses the saved copy and records that it came from the cache. That record is where the banner's time comes from. If nothing was ever saved, the error is shown as before.
 
 ### 2. Bundles are kept on the phone
 
-[BundleSource.java](../android/app/src/main/java/com/superapp/demo/BundleSource.java) fetches every bundle from the network first, with a 3-second connect timeout. It writes each bundle to `files/bundles/<sha256 of the URL>`. When the network fails, it serves the kept copy. If there is no kept copy, it reports an error, which the shell turns into the *not available offline* message.
+[BundleSource.java](../android/app/src/main/java/com/superapp/demo/BundleSource.java) fetches every bundle from the network first, with a 3-second connect timeout. It writes each bundle to `files/bundles/<sha256 of the URL>`. When the network fails, it serves the kept copy. If there is no kept copy, it reports an error, which the shell turns into the *not available offline* message. Kept copies are checked against the digest in the signed list just like fresh downloads. If the server answers 401, 403, 404 or 410, the kept copy is forgotten instead of used.
 
 A mini-app works offline only after it has been opened once while online. The app does not download mini-apps in advance.
 
@@ -75,7 +75,7 @@ The shell also counts as offline when Android reports a connection but the regis
 
 ### 5. Coming back online
 
-`RegistrySync` in the framework retries every 15 seconds. It also retries at once when the network reports that the phone is online again. When a fetch succeeds after a failure:
+`RegistrySync` in the framework retries 15 seconds after a failure, then backs off, doubling the wait up to two minutes. It also retries at once when the network reports that the phone is online again. When a fetch succeeds after a failure:
 
 - the fresh list replaces the saved one, and the banner goes;
 - the framework increments a `generation` counter, so any mini-app that failed (Snake in the recording) tries to load again without a tap;
@@ -129,4 +129,5 @@ To watch the update arrive, bump a mini-app's `version` in [registry/shared/regi
 
 - Only mini-apps opened at least once while online are available offline.
 - Changes made offline stay on the phone. Nothing is synced to a server.
+- A saved list is used however old it is. The framework can refuse old copies (`maxAge`), but the demo does not set it, so a mini-app removed from the registry stays usable offline until the phone reconnects.
 - Offline support is in the Android app only. The browser version has no device storage or bundle copies.
