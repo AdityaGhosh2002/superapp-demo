@@ -16,7 +16,7 @@
   "devDependencies": {
     "@lynx-js/rspeedy": "^0.19.3",
     "@lynx-js/types": "^4.1.0",
-    "lynx-superapp": "^0.4.0",
+    "lynx-superapp": "^0.5.0",
     "@types/node": "^22",
     "@types/react": "^19.2.18",
     "typescript": "^6.0.3"

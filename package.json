@@ -19,7 +19,7 @@
     "https": "npm run tls -w @superapp/demo-registry && node scripts/https-proxy.mjs"
   },
   "dependencies": {
-    "lynx-superapp": "^0.4.0"
+    "lynx-superapp": "^0.5.0"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"
