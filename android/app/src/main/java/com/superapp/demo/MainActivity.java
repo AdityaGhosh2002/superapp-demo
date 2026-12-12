@@ -5,6 +5,8 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.ViewGroup;
 
+import com.lynx.react.bridge.JavaOnlyArray;
+import com.lynx.react.bridge.JavaOnlyMap;
 import com.lynx.tasm.LynxBooleanOption;
 import com.lynx.tasm.LynxView;
 import com.lynx.tasm.LynxViewBuilder;
@@ -33,6 +35,7 @@ public class MainActivity extends Activity {
     private static final String EXTRA_BUNDLE = "bundle";
 
     private LynxView lynxView;
+    private Runnable stopWatchingNetwork;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -120,12 +123,30 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         String override = getIntent().getStringExtra(EXTRA_BUNDLE);
         lynxView.renderTemplateUrl(override != null ? override : SHELL_BUNDLE, "");
+
+        // Tell the shell when the connection comes or goes (lynx-superapp's
+        // NativeNetworkStatus listens for this event).
+        stopWatchingNetwork = Connectivity.watch(this, online -> runOnUiThread(() -> {
+            if (lynxView == null) {
+                return;
+            }
+            JavaOnlyMap payload = new JavaOnlyMap();
+            payload.putBoolean("online", online);
+            JavaOnlyArray params = new JavaOnlyArray();
+            params.pushMap(payload);
+            lynxView.sendGlobalEvent("superapp:network", params);
+            Log.i(TAG, online ? "Online" : "Offline");
+        }));
     }
 
     @Override
     protected void onDestroy() {
+        if (stopWatchingNetwork != null) {
+            stopWatchingNetwork.run();
+        }
         if (lynxView != null) {
             lynxView.destroy();
+            lynxView = null;
         }
         super.onDestroy();
     }

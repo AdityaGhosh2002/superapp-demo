@@ -16,7 +16,7 @@
     "apk": "npm run build -w @superapp/demo-shell && node android/build-apk.mjs"
   },
   "dependencies": {
-    "lynx-superapp": "^0.1.0"
+    "lynx-superapp": "^0.2.0"
   },
   "devDependencies": {
     "concurrently": "^9.1.0"

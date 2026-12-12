@@ -228,3 +228,25 @@
   font-weight: 600;
   color: #7fd6a4;
 }
+
+/* Shown while the shell runs on saved mini-apps without a connection. */
+.Offline {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: #3a2f12;
+}
+
+.Offline__title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #ffd27a;
+}
+
+.Offline__body {
+  margin-top: 2px;
+  font-size: 13px;
+  color: #e9d9b0;
+}

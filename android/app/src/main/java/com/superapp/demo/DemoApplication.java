@@ -32,5 +32,12 @@ public class DemoApplication extends Application {
         LynxServiceCenter.inst().registerService(LynxHttpService.INSTANCE);
 
         LynxEnv.inst().init(this, null, null, null);
+
+        // Native modules lynx-superapp uses to work offline: storage on the
+        // device, and whether the device is online.
+        LynxEnv.inst().registerModule(
+                "SuperAppStorage", SuperAppStorageModule.class, getApplicationContext());
+        LynxEnv.inst().registerModule(
+                "SuperAppNetwork", SuperAppNetworkModule.class, getApplicationContext());
     }
 }

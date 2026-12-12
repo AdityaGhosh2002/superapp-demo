@@ -11,6 +11,7 @@ For the framework's own internals (the host's decorator stack, the SQL layers, t
 - [Playing one game, end to end](#playing-one-game-end-to-end)
 - [Shared state through store bridges](#shared-state-through-store-bridges)
 - [The shared SQL database](#the-shared-sql-database)
+- [Working offline](#working-offline)
 - [The Android app](#the-android-app)
 - [Permissions](#permissions)
 
@@ -18,9 +19,11 @@ For the framework's own internals (the host's decorator stack, the SQL layers, t
 
 ```mermaid
 flowchart TB
-  subgraph Phone["Android phone or emulator"]
+  subgraph Phone["Android phone or emulator (Android 8.0+)"]
     subgraph APK["APK: com.superapp.demo"]
-      Native["MainActivity + Lynx SDK<br/>(fetches bundles with OkHttp)"]
+      Native["MainActivity + Lynx SDK<br/>fetches bundles, keeps a copy of each"]
+      Modules["Native modules<br/>SuperAppStorage, SuperAppNetwork"]
+      Files[("App files<br/>bundles, storage, database")]
       subgraph LynxRuntime["Lynx runtime"]
         Shell["Shell bundle<br/>(packed in the APK)"]
         FW["lynx-superapp<br/>host services + SQLite engine"]
@@ -30,24 +33,25 @@ flowchart TB
   end
 
   subgraph Computer["Computer on the same network"]
-    Registry["Registry server, Modern.js, :8080<br/>/api/miniapps  /api/storage  /api/database"]
+    Registry["Registry server, Modern.js, :8080<br/>/api/miniapps"]
     Bundles["Mini-app bundle servers<br/>:3104 - :3111, one each"]
-    Data[(".data/<br/>storage + shared.sqlite")]
   end
 
   Shell --> FW
   Mini --> FW
   FW -- "list of mini-apps" --> Registry
-  FW -- "mini-app storage,<br/>database snapshot" --> Registry
-  Registry --> Data
+  FW -- "storage, database,<br/>saved list" --> Modules --> Files
   Native -- "lazy bundles" --> Bundles
+  Native --> Files
 ```
 
 Three things are deployed separately:
 
 - **The shell** is one Lynx bundle. In the Android app it is packed into the APK.
 - **Each mini-app** is its own project, built into its own bundle and served from its own port. The shell never imports one.
-- **The registry server** says which mini-apps exist and where their bundles are. In this demo it also stores mini-app data and the latest copy of the SQL database, because a demo needs somewhere to keep them.
+- **The registry server** says which mini-apps exist and where their bundles are.
+
+The app keeps everything it needs to run on the phone: a copy of each mini-app bundle it has loaded, the last mini-app list, mini-app storage and the SQL database. That is what lets it work offline (see [Working offline](#working-offline)). In Lynx Explorer, which has none of the app's native modules, mini-app storage and the database go to the registry server instead (`/api/storage`, `/api/database`, kept in `registry/.data/`).
 
 ## Starting up
 
@@ -55,20 +59,25 @@ Three things are deployed separately:
 sequenceDiagram
   participant A as MainActivity
   participant S as Shell (SuperAppProvider)
+  participant D as Phone storage
   participant R as Registry :8080
   participant B as Bundle servers
   participant M as Mini-apps
 
   A->>S: load main.lynx.bundle from the APK
   S->>R: GET /api/miniapps
-  R-->>S: 8 manifests (id, modes, permissions, tags, url)
+  R-->>S: 8 manifests (id, version, modes, permissions, tags, url)
+  S->>D: save the list (for offline starts)
   Note over S: home screen = widgets tagged "home"
-  S->>B: download dashboard, leaderboard, promo bundles
-  B-->>S: lazy bundles
+  S->>A: lazy bundles for dashboard, leaderboard, promo (url?v=version)
+  A->>B: download, and keep a copy on the phone
+  A-->>S: bundles
   S->>M: mount each with its own host
   M->>S: host.storage.get(...), host.sql.query(...)
-  S->>R: GET /api/storage, GET /api/database (first SQL use)
+  S->>D: storage reads, database file (first SQL use)
 ```
+
+Offline, the same steps run against the phone: the registry fetch fails and the saved list is used, and each bundle request is answered with the kept copy.
 
 ## The screens
 
@@ -220,11 +229,9 @@ flowchart TB
     Guard["PermissionGuard: needs 'sql'"]
     DB["SqlDatabase<br/>one call at a time, notifies after writes"]
     Engine["SqliteEngine<br/>SQLite in JavaScript, statement cache"]
-    Snap["ServerSnapshots<br/>(the demo's SnapshotStore)"]
-  end
-  subgraph Server["Registry server"]
-    Api["/api/database"]
-    File[(".data/shared.sqlite")]
+    Snap["StorageSnapshots<br/>over NativeStorage"]
+    Mod["SuperAppStorage module"]
+    File[("files/superapp-storage<br/>on the phone")]
   end
 
   HS --> Guard
@@ -232,20 +239,64 @@ flowchart TB
   Guard --> DB --> Engine
   DB -. "write happened" .-> LB
   Engine -- "whole file, 400 ms after the last write" --> Snap
-  Snap -- "POST base64" --> Api --> File
-  Api -- "GET at first use" --> Snap
+  Snap --> Mod --> File
+  File -- "read at first use" --> Mod
 ```
 
-- Queries and writes run **inside the app**, against SQLite in memory. The server is never asked to run SQL; it stores and returns one file. That is why the inspector shows queries taking about a millisecond.
-- The server checks that what it receives starts with the SQLite file header and replaces the file atomically. The file opens in any SQLite tool.
-- If the snapshot cannot be loaded when the app starts, the engine refuses to run rather than start empty and overwrite the saved data.
-- The engine is created by a function marked `'background only'` ([shell/src/sharedDatabase.ts](../shell/src/sharedDatabase.ts)), which keeps SQLite out of the thread that draws.
+- Queries and writes run **inside the app**, against SQLite in memory. That is why the inspector shows queries taking about a millisecond, and why the leaderboard works offline.
+- The database file is saved on the phone through the app's storage module, written to a temporary file and then swapped in, so a crash mid-save never leaves half a file.
+- If the saved file cannot be loaded when the app starts, the engine refuses to run rather than start empty and overwrite the saved data.
+- The engine is created by a function marked `'background only'` ([shell/src/sharedDatabase.ts](../shell/src/sharedDatabase.ts)), which keeps SQLite out of the thread that draws. The same function picks the registry server instead (`ServerSnapshots`) when the app has no storage module, as in Lynx Explorer.
 
-Limits worth knowing: the whole database is in memory and saved whole, so this suits small data; two phones sharing one server file would overwrite each other (last save wins); and any mini-app with the `sql` permission can read every table.
+Limits worth knowing: the whole database is in memory and saved whole, so this suits small data; the data lives on one phone and is not synced anywhere; and any mini-app with the `sql` permission can read every table.
+
+## Working offline
+
+A recording of the whole flow, and a step-by-step walkthrough, are in [OFFLINE.md](OFFLINE.md).
+
+<p>
+  <img src="screenshots/08-offline-home.png" width="230" alt="Home screen in airplane mode">
+  <img src="screenshots/09-offline-not-opened.png" width="230" alt="A game never opened, offline">
+  <img src="screenshots/10-back-online-updated.png" width="230" alt="Back online with an updated banner">
+</p>
+
+Left: restarted in airplane mode, everything from the phone. Middle: Snake had never been opened, so it says so, while the rest of the page loads from the phone. Right: back online; Snake loaded by itself and Promo shows a version deployed while the phone was offline (a test change).
+
+```mermaid
+sequenceDiagram
+  participant N as Android (connectivity)
+  participant A as MainActivity / BundleSource
+  participant S as Shell (RegistrySync)
+  participant R as Registry
+  participant V as MiniAppView (Snake)
+
+  Note over N,V: Offline
+  S->>R: GET /api/miniapps
+  R--xS: fails
+  S->>S: saved list, online = false, retry in 15 s
+  V->>A: snake bundle?v=0.1.0
+  A--xV: no network, no kept copy: "not available offline"
+  Note over N,V: Connection back
+  N->>A: network callback
+  A->>S: global event superapp:network {online: true}
+  S->>R: GET /api/miniapps (at once)
+  R-->>S: fresh list (promo now 0.1.1)
+  S->>S: online = true, generation + 1
+  S->>V: generation changed: retry
+  V->>A: snake bundle?v=0.1.0
+  A-->>V: fetched and kept
+  Note over S: promo's URL is now ?v=0.1.1, so it is fetched fresh
+```
+
+The rules:
+
+- **The shell is offline** when Android reports no connection, or when the registry cannot be reached even though Android says it is online (the server is down). Either way the banner shows and the framework retries.
+- **Mini-apps work offline once they have been opened** on this phone. There is no prefetching of the rest.
+- **Updates arrive by version.** Bundle URLs carry the mini-app's version, so a version bumped in the registry gives a new URL that is fetched fresh, and the kept copy is replaced on the next successful fetch.
 
 ## The Android app
 
-[android/](../android) is a small native project (Java, Gradle) that hosts the shell with the Lynx SDK 4.2.
+[android/](../android) is a small native project (Java, Gradle) that hosts the shell with the Lynx SDK 4.2. It runs on Android 8.0 (API 26) and newer.
 
 ```mermaid
 flowchart LR
@@ -253,15 +304,24 @@ flowchart LR
     B1["rspeedy build<br/>shell/dist/main.lynx.bundle"] --> B2["Gradle copyShellBundle<br/>into APK assets"] --> B3["assembleDebug"] --> B4["android/dist/app-debug.apk"]
   end
   subgraph Run["At run time"]
-    R1["DemoApplication<br/>starts Lynx, Fresco, services"] --> R2["MainActivity<br/>builds a LynxView"]
-    R2 --> R3["BundleSource<br/>assets, or http for the 'bundle' extra"]
-    R2 --> R4["resource fetchers<br/>download mini-app lazy bundles"]
+    R1["DemoApplication<br/>starts Lynx, registers native modules"] --> R2["MainActivity<br/>builds a LynxView"]
+    R2 --> R3["BundleSource<br/>assets; http with a kept copy"]
+    R2 --> R4["resource fetchers<br/>mini-app lazy bundles via BundleSource"]
     R2 --> R5["XElement behaviours<br/>&lt;webview&gt; for the games"]
+    R2 --> R6["Connectivity<br/>sends superapp:network"]
   end
 ```
 
+| File | Role |
+|---|---|
+| `DemoApplication.java` | Starts Lynx and its services; registers the `SuperAppStorage` and `SuperAppNetwork` native modules |
+| `MainActivity.java` | The one screen: a `LynxView` running the shell, its bundle fetchers, and the connectivity events |
+| `BundleSource.java` | Reads bundles from assets or over HTTP (3 s connect timeout); keeps every fetched bundle in `files/bundles` and uses that copy when the network fails |
+| `SuperAppStorageModule.java` | Key-value storage, one file per key in `files/superapp-storage`, written atomically |
+| `SuperAppNetworkModule.java`, `Connectivity.java` | Whether the phone is online, and a callback when that changes |
+
 - The shell is loaded from the APK's assets, so the app opens without a dev server.
-- Mini-app bundles are fetched over HTTP by the fetchers `MainActivity` registers with Lynx. They are not in the APK, so a mini-app can be redeployed alone.
+- Mini-app bundles are not in the APK, so a mini-app can be redeployed alone.
 - `adb shell am start -n com.superapp.demo/.MainActivity --es bundle <url>` loads another shell from a URL instead.
 
 ## Permissions

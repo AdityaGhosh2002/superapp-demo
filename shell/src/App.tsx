@@ -9,8 +9,20 @@ import { Inspector } from './Inspector.js';
  * registry tags `home`; everything else is opened by the mini-apps themselves.
  */
 export function App() {
-  const { status, error, registryUrl, reload, widgets, host, route, toast, user } =
-    useSuperApp();
+  const {
+    status,
+    error,
+    registryUrl,
+    reload,
+    widgets,
+    host,
+    route,
+    toast,
+    user,
+    online,
+    registryFrom,
+    registryFetchedAt,
+  } = useSuperApp();
   const [inspecting, setInspecting] = useState(false);
 
   const home = widgets.filter((app) => app.tags?.includes('home'));
@@ -27,13 +39,33 @@ export function App() {
           </view>
         </view>
 
+        {!online && status === 'ready' && (
+          <view className="Offline">
+            <text className="Offline__title">You are offline</text>
+            <text className="Offline__body">
+              {registryFrom === 'cache' && registryFetchedAt
+                ? `Showing mini-apps as of ${formatTime(registryFetchedAt)}. `
+                : ''}
+              Everything updates when the connection is back.
+            </text>
+          </view>
+        )}
+
         {status === 'loading' && (
           <text className="Home__note">Loading mini-apps…</text>
         )}
 
         {status === 'error' && (
           <view className="Notice">
-            <text className="Notice__title">Could not reach the registry</text>
+            <text className="Notice__title">
+              {online ? 'Could not reach the registry' : 'You are offline'}
+            </text>
+            {!online && (
+              <text className="Notice__body">
+                Open the app once while online to use it offline. Retrying
+                automatically.
+              </text>
+            )}
             <text className="Notice__body">{registryUrl}</text>
             <text className="Notice__body">{error}</text>
             <view className="Button" bindtap={reload}>
@@ -88,4 +120,10 @@ export function App() {
       )}
     </view>
   );
+}
+
+function formatTime(time: number): string {
+  const date = new Date(time);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }

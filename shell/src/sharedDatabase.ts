@@ -1,6 +1,8 @@
 import type { SqlEngine } from 'lynx-superapp/host';
+import { NativeStorage } from 'lynx-superapp/host';
 import {
   SqliteEngine,
+  StorageSnapshots,
   base64ToBytes,
   bytesToBase64,
 } from 'lynx-superapp/sqlite';
@@ -44,12 +46,19 @@ class ServerSnapshots implements SnapshotStore {
 /**
  * The engine behind `host.sql`: SQLite running inside the app. Passed to
  * `SuperAppProvider` as `sql`, which calls it the first time a mini-app runs
- * SQL. Without an endpoint the database is kept in memory only.
+ * SQL.
+ *
+ * The database file is kept on the device when the app can store files (the
+ * Android app), so it works offline. Otherwise (Lynx Explorer) its latest
+ * copy is kept on the registry server, or only in memory without an endpoint.
  */
 export function createSharedDatabase(endpoint: string | undefined): SqlEngine {
   // SQLite is only needed where mini-app code runs, not on the thread that draws.
   'background only';
-  return new SqliteEngine({
-    snapshots: endpoint ? new ServerSnapshots(endpoint) : undefined,
-  });
+  const snapshots = NativeStorage.available()
+    ? new StorageSnapshots(new NativeStorage())
+    : endpoint
+      ? new ServerSnapshots(endpoint)
+      : undefined;
+  return new SqliteEngine({ snapshots });
 }

@@ -26,7 +26,8 @@ android {
 
     defaultConfig {
         applicationId 'com.superapp.demo'
-        minSdk 24
+        // Android 8.0 and newer.
+        minSdk 26
         targetSdk 34
         versionCode 1
         versionName '0.1.0'

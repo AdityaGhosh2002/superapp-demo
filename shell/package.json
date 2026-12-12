@@ -15,7 +15,7 @@
     "@lynx-js/preact-devtools": "^5.0.1-20260827072047-5f77e12",
     "@lynx-js/rspeedy": "^0.18.6",
     "@lynx-js/types": "^4.1.0",
-    "lynx-superapp": "^0.1.0",
+    "lynx-superapp": "^0.2.0",
     "@types/node": "^22",
     "@types/react": "^19.2.18",
     "agent-lynx": "^0.14.29",

@@ -17,7 +17,7 @@ Its job is to show the framework doing real work: an open-source HTML5 game runs
 | Folder | What it is | Port |
 |---|---|---|
 | `shell/` | The Lynx shell: home screen, page header, toast, and a host-call inspector | dev server |
-| `registry/` | Modern.js server: the mini-app list, mini-app storage, and the database snapshot | 8080 |
+| `registry/` | Modern.js server: the mini-app list; also mini-app storage and the database where the app cannot keep them (Lynx Explorer) | 8080 |
 | `miniapps/dashboard` | Game library on the home screen, stats page. **Redux** store, bridged | 3109 |
 | `miniapps/leaderboard` | Top scores, read from the **shared SQL database** | 3111 |
 | `miniapps/promo` | A banner with no permissions: it can only navigate | 3110 |
@@ -35,9 +35,14 @@ Its job is to show the framework doing real work: an open-source HTML5 game runs
 [shell/src/index.tsx](shell/src/index.tsx) passes everything it customises to `SuperAppProvider`; the framework is not edited:
 
 ```tsx
+const storage = new NativeStorage({ fallback: new ServerStorage(storageUrl) });
+const registry = new CachedRegistryClient(new HttpRegistryClient(registryUrl), new NativeStorage());
+
 <SuperAppProvider
+  registry={registry}                              // saves the last mini-app list for offline use
   user={DEMO_USER}
-  storage={new ServerStorage(storageUrl)}          // StorageAdapter: mini-app storage on the server
+  storage={storage}                                // on the phone; on the server where the app has no storage
+  network={new NativeNetworkStatus()}              // hears when the connection comes and goes
   sql={() => createSharedDatabase(databaseUrl)}    // SqlEngine: SQLite in the app
   decorators={[recordHostCalls]}                   // traces every host call for the inspector
   renderLoading={renderLoading}
@@ -75,7 +80,7 @@ The highscore and dashboard mini-apps each keep their own tally from the same ev
 
 ### The shared SQL database
 
-- **Engine**: [shell/src/sharedDatabase.ts](shell/src/sharedDatabase.ts) creates the framework's `SqliteEngine`, so SQLite runs inside the app and queries make no network call. Its `SnapshotStore` posts the database file to the registry server (`/api/database`), which only stores it in `registry/.data/shared.sqlite`.
+- **Engine**: [shell/src/sharedDatabase.ts](shell/src/sharedDatabase.ts) creates the framework's `SqliteEngine`, so SQLite runs inside the app and queries make no network call. In the Android app the database file is saved on the phone (`StorageSnapshots` over `NativeStorage`); in Lynx Explorer, which cannot keep files, it is posted to the registry server (`/api/database`), which stores it in `registry/.data/shared.sqlite`.
 - **Writer**: `highscore` inserts one row per finished game with `host.sql.batch` into `plays(id, game, score, played_at)`.
 - **Reader**: `leaderboard` uses `useSqlQuery` for the top scores and per-game totals. It re-queries automatically when a game ends, and its "Clear the leaderboard" button is a `host.sql.run('DELETE ...')`.
 
@@ -103,6 +108,30 @@ npm run build        # builds all ten projects
 npm test             # 10 tests: the two games run in a fake page through the keyboard bridge
 ```
 
+### Working offline
+
+In the Android app the demo keeps working without a connection, on what the phone saw last. **[Watch the recording and read how it works step by step](docs/OFFLINE.md).**
+
+<p>
+  <img src="docs/screenshots/08-offline-home.png" width="230" alt="Home screen in airplane mode">
+  <img src="docs/screenshots/09-offline-not-opened.png" width="230" alt="A game never opened, offline">
+  <img src="docs/screenshots/10-back-online-updated.png" width="230" alt="Back online with an updated banner">
+</p>
+
+- **Left: restarted in airplane mode.** The mini-app list, the mini-apps and the scores all come from the phone, and the shell says when the list was fetched.
+- **Middle: a mini-app never opened before.** The arcade page, the score bar and the controller load from the phone; Snake had never been opened, so the shell says it is not available offline instead of showing a broken screen.
+- **Right: back online.** Within seconds the banner goes, Snake loads by itself, and Promo shows the new version deployed while the phone was offline (this test changed its text and bumped its version in the registry to 0.1.1).
+
+How the parts split the work:
+
+| Part | Does |
+|---|---|
+| `lynx-superapp` | saves the mini-app list, knows when the shell is offline, retries every 15 s and when the phone reconnects, retries failed mini-apps, loads a mini-app whose version changed |
+| Shell ([index.tsx](shell/src/index.tsx), [App.tsx](shell/src/App.tsx)) | chooses device storage, shows the offline banner and the "not available offline" message |
+| Android app ([android/](android/app/src/main/java/com/superapp/demo)) | `SuperAppStorage` and `SuperAppNetwork` native modules, the `superapp:network` event, and a bundle fetcher that keeps every bundle and uses the kept copy when the network fails |
+
+To deploy a new version of a mini-app, rebuild it and bump its `version` in [registry/shared/registry.ts](registry/shared/registry.ts): phones pick it up the next time they reach the registry.
+
 ### The Android app
 
 ```sh
@@ -110,9 +139,11 @@ npm run apk          # builds the shell, then android/dist/app-debug.apk
 adb install -r android/dist/app-debug.apk
 ```
 
-Needs JDK 17 or newer and the Android SDK (platform 35). Create `android/local.properties` with `sdk.dir=<path to the SDK>`; opening `android/` in Android Studio does this for you. If the project folder is synced (OneDrive, Dropbox), also add `build.dir=<a folder outside it>` to avoid locked build files.
+Runs on Android 8.0 and newer. Building needs JDK 17 or newer and the Android SDK (platform 35). Create `android/local.properties` with `sdk.dir=<path to the SDK>`; opening `android/` in Android Studio does this for you. If the project folder is synced (OneDrive, Dropbox), also add `build.dir=<a folder outside it>` to avoid locked build files.
 
-The shell bundle is packed into the APK; mini-apps are still downloaded at run time, so `npm run services` must be running on the computer whose address was baked into the shell at build time, and a mini-app can be changed without a new APK.
+The shell bundle is packed into the APK; mini-apps are downloaded at run time from the computer whose address was baked into the shell at build time, so a mini-app can be changed without a new APK. `npm run services` must be running there the first time each mini-app is opened; after that the phone has its own copy.
+
+The app keeps its data on the phone, so scores saved on the registry server by an older build (or by Lynx Explorer) do not appear in it.
 
 The app can also load a different shell from a URL, which is how the examples repository is run in it:
 
@@ -131,6 +162,8 @@ npm install lynx-superapp@^0.1.0               # back to the published version
 
 ## What has been verified
 
-On the Android emulator (Android 14, x86_64) with the APK built here: the home screen, both games with the on-screen controller, live scores, high-score toasts, the stats page, the SQL leaderboard, data surviving an app restart, and updating a mini-app without rebuilding the APK. It has not been run on a physical phone or on iOS, and the query times in the screenshots are laptop speeds.
+On the Android emulator (Android 14, x86_64) with the APK built here: the home screen, both games with the on-screen controller, live scores, high-score toasts, the stats page, the SQL leaderboard, data surviving an app restart, and updating a mini-app without rebuilding the APK. For offline use: losing the connection with the app open, restarting in airplane mode, opening cached and never-opened mini-apps offline, reconnecting (automatic retry and an updated mini-app), and the server going down while the phone stays online. It has not been run on a physical phone or on iOS, and the query times in the screenshots are laptop speeds.
+
+The Android back key closes the app instead of going back a page; use the shell's Back button.
 
 Everything here is demo-grade: the signed-in user is hard-coded, the registry server has no authentication, and the app allows plain HTTP.
