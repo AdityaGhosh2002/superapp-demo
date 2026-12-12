@@ -44,5 +44,11 @@ public class DemoApplication extends Application {
         // Checks the signature on the registry's mini-app list.
         LynxEnv.inst().registerModule(
                 "SuperAppIntegrity", SuperAppIntegrityModule.class, getApplicationContext());
+        // Fetches marked mini-apps ahead of time, so they open offline unopened.
+        LynxEnv.inst().registerModule(
+                "SuperAppBundles", SuperAppBundlesModule.class, null);
+        // Encrypts the shared database with a key kept in the Android Keystore.
+        LynxEnv.inst().registerModule(
+                "SuperAppCrypto", SuperAppCryptoModule.class, null);
     }
 }

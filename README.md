@@ -119,16 +119,16 @@ In the Android app the demo keeps working without a connection, on what the phon
 </p>
 
 - **Left: restarted in airplane mode.** The mini-app list, the mini-apps and the scores all come from the phone, and the shell says when the list was fetched.
-- **Middle: a mini-app never opened before.** The arcade page, the score bar and the controller load from the phone; Snake had never been opened, so the shell says it is not available offline instead of showing a broken screen.
+- **Middle: a mini-app never opened before.** The arcade page, the score bar and the controller load from the phone; Snake had never been opened, so the shell says it is not available offline instead of showing a broken screen. These screenshots predate preloading: today Snake is preloaded, so this message appears only for a mini-app that is neither preloaded nor opened.
 - **Right: back online.** Within seconds the banner goes, Snake loads by itself, and Promo shows the new version deployed while the phone was offline (this test changed its text and bumped its version in the registry to 0.1.1).
 
 How the parts split the work:
 
 | Part | Does |
 |---|---|
-| `lynx-superapp` | saves the mini-app list, knows when the shell is offline, retries with back-off (15 s, doubling to 2 min) and when the phone reconnects, retries failed mini-apps, loads a mini-app whose version changed |
+| `lynx-superapp` | saves the mini-app list, knows when the shell is offline, retries with back-off (15 s, doubling to 2 min) and when the phone reconnects, retries failed mini-apps, loads a mini-app whose version changed, preloads marked mini-apps, encrypts the database |
 | Shell ([index.tsx](shell/src/index.tsx), [App.tsx](shell/src/App.tsx)) | chooses device storage, shows the offline banner and the "not available offline" message |
-| Android app ([android/](android/app/src/main/java/com/superapp/demo)) | `SuperAppStorage` and `SuperAppNetwork` native modules, the `superapp:network` event, and a bundle fetcher that checks each bundle's digest, keeps it, and uses the kept copy when the network fails |
+| Android app ([android/](android/app/src/main/java/com/superapp/demo)) | `SuperAppStorage`, `SuperAppNetwork`, `SuperAppBundles` and `SuperAppCrypto` native modules, the `superapp:network` event, and a bundle fetcher that checks each bundle's digest, keeps it, preloads on request, and uses the kept copy when the network fails |
 
 To deploy a new version of a mini-app, rebuild it and bump its `version` in [registry/shared/registry.ts](registry/shared/registry.ts): phones pick it up the next time they reach the registry.
 
@@ -165,6 +165,18 @@ The Android app accepts only a mini-app list signed by the registry, and runs on
 
 Lynx Explorer has no verifier module, so there the shell uses the plain unsigned list.
 
+### Preloading and the encrypted database
+
+<img src="docs/screenshots/11-offline-preloaded.png" width="230" align="right" alt="Snake running offline on a fresh install, never opened">
+
+**Preloading.** The arcade page and everything on it (`arcade`, `snake`, `dodge`, `controller`, `highscore`) have `preload: true` in [registry/shared/registry.ts](registry/shared/registry.ts). On the first launch after install, as soon as the signed list arrives, the app downloads those bundles in the background, one at a time, with the same digest checks as when a bundle is opened. The home widgets need no flag because they load on every launch. The screenshot shows a fresh install restarted in airplane mode: Snake runs although nobody had opened it.
+
+Android runs no app code at install time, so "at install" means the first launch with a connection.
+
+**Encrypted database.** The shared SQLite database is encrypted before it is written to the phone. [SuperAppCryptoModule.java](android/app/src/main/java/com/superapp/demo/SuperAppCryptoModule.java) creates an AES-256 key in the Android Keystore the first time the database is saved, under the alias `superapp-database`, and reuses it after. The key never leaves the Keystore; JavaScript only sees the database itself and the encrypted bytes. Each save uses AES-GCM with a fresh IV, so a changed file fails to decrypt instead of loading wrong data. A database saved by an older, unencrypted build is encrypted the first time it loads.
+
+Uninstalling the app deletes the key along with the data, and backups are off, so a database never lands on a device without its key. Mini-app storage (scores, settings) and the saved mini-app list are still plain files.
+
 ### Release builds
 
 `assembleRelease` signs with a keystore given by the `SUPERAPP_KEYSTORE`, `SUPERAPP_KEYSTORE_PASSWORD`, `SUPERAPP_KEY_ALIAS` and `SUPERAPP_KEY_PASSWORD` environment variables or Gradle properties. Release builds allow HTTPS only; plain HTTP to the dev servers is allowed only in debug builds. R8 shrinking is still off, and a release build has not been tested end to end.
@@ -175,13 +187,13 @@ With the framework repository cloned next to this one:
 
 ```sh
 npm install ../lynx-superapp --install-links   # a copy of the local checkout
-npm install lynx-superapp@^0.3.0               # back to the published version
+npm install lynx-superapp@^0.4.0               # back to the published version
 ```
 
 ## What has been verified
 
 On the Android emulator (Android 14, x86_64) with the APK built here: the home screen, both games with the on-screen controller, live scores, high-score toasts, the stats page, the SQL leaderboard, data surviving an app restart, and updating a mini-app without rebuilding the APK. For offline use: losing the connection with the app open, restarting in airplane mode, opening cached and never-opened mini-apps offline, reconnecting (automatic retry and an updated mini-app), and the server going down while the phone stays online. It has not been run on a physical phone or on iOS, and the query times in the screenshots are laptop speeds.
 
-Also on the emulator: the signed list is accepted, a list tampered with after signing is refused, a bundle with a wrong digest fails alone, and hardware Back closes a page and then the app.
+Also on the emulator: preloading on a fresh install (Snake opened offline without ever being opened online); the database encrypted with a Keystore key created on first use, read back after a restart, and an older unencrypted database converted with its scores intact; the signed list is accepted, a list tampered with after signing is refused, a bundle with a wrong digest fails alone, and hardware Back closes a page and then the app.
 
-Everything here is demo-grade: the signed-in user is hard-coded, the registry server has no authentication, and debug builds allow plain HTTP to the dev servers. Data on the phone is not encrypted.
+Everything here is demo-grade: the signed-in user is hard-coded, the registry server has no authentication, and debug builds allow plain HTTP to the dev servers. The shared database is encrypted; mini-app storage and the saved mini-app list are not.

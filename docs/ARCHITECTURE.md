@@ -244,8 +244,8 @@ flowchart TB
 ```
 
 - Queries and writes run **inside the app**, against SQLite in memory. That is why the inspector shows queries taking about a millisecond, and why the leaderboard works offline.
-- The database file is saved on the phone through the app's storage module, written to a temporary file and then swapped in, so a crash mid-save never leaves half a file.
-- If the saved file cannot be loaded when the app starts, the engine refuses to run rather than start empty and overwrite the saved data.
+- The database file is encrypted (`EncryptedSnapshots` with `NativeCipher`, the key in the Android Keystore), then saved on the phone through the app's storage module, written to a temporary file and then swapped in, so a crash mid-save never leaves half a file.
+- If the saved file cannot be loaded or decrypted when the app starts, the engine refuses to run rather than start empty and overwrite the saved data.
 - The engine is created by a function marked `'background only'` ([shell/src/sharedDatabase.ts](../shell/src/sharedDatabase.ts)), which keeps SQLite out of the thread that draws. The same function picks the registry server instead (`ServerSnapshots`) when the app has no storage module, as in Lynx Explorer.
 
 Limits worth knowing: the whole database is in memory and saved whole, so this suits small data; the data lives on one phone and is not synced anywhere; and any mini-app with the `sql` permission can read every table.
@@ -260,7 +260,7 @@ A recording of the whole flow, and a step-by-step walkthrough, are in [OFFLINE.m
   <img src="screenshots/10-back-online-updated.png" width="230" alt="Back online with an updated banner">
 </p>
 
-Left: restarted in airplane mode, everything from the phone. Middle: Snake had never been opened, so it says so, while the rest of the page loads from the phone. Right: back online; Snake loaded by itself and Promo shows a version deployed while the phone was offline (a test change).
+Left: restarted in airplane mode, everything from the phone. Middle: Snake had never been opened, so it says so, while the rest of the page loads from the phone (recorded before preloading; Snake is now preloaded). Right: back online; Snake loaded by itself and Promo shows a version deployed while the phone was offline (a test change).
 
 ```mermaid
 sequenceDiagram
@@ -291,7 +291,7 @@ sequenceDiagram
 The rules:
 
 - **The shell is offline** when Android reports no connection, or when the registry cannot be reached even though Android says it is online (the server is down). Either way the banner shows and the framework retries.
-- **Mini-apps work offline once they have been opened** on this phone. There is no prefetching of the rest.
+- **Mini-apps work offline once they have been opened or preloaded** on this phone. Entries marked `preload: true` in the registry are downloaded as soon as the app gets the list, which on a fresh install is the first launch with a connection.
 - **Updates arrive by version.** Bundle URLs carry the mini-app's version, so a version bumped in the registry gives a new URL that is fetched fresh, and the kept copy is replaced on the next successful fetch.
 
 ## The Android app
@@ -318,6 +318,8 @@ flowchart LR
 | `MainActivity.java` | The one screen: a `LynxView` running the shell, its bundle fetchers, the connectivity events and hardware Back; tears them down in order |
 | `BundleSource.java` | Reads bundles from assets or over HTTP (3 s connect timeout, 20 MB at most, 4 at a time, one download per URL). It checks each bundle against its `sha256=` digest, refuses empty or HTML answers, and keeps bundles in `files/bundles` (100 MB / 64 files, least recently used out first). It uses the kept copy when the network fails, but not after a 401, 403, 404 or 410. |
 | `SuperAppStorageModule.java` | Key-value storage, one file per key in `files/superapp-storage`, written atomically; read and write errors reach the shell instead of looking like a missing key |
+| `SuperAppBundlesModule.java` | Queues preloads: `BundleSource` fetches and keeps a bundle without running it, one at a time, skipping bundles it already keeps with a matching digest |
+| `SuperAppCryptoModule.java` | Encrypts and decrypts the database with an AES-256-GCM key in the Android Keystore, created on first use and reused after |
 | `SuperAppIntegrityModule.java` | Verifies the registry's ECDSA P-256 signature with the public key in `assets/superapp-keys` |
 | `SuperAppNavigationModule.java`, `BackRouter.java` | Lets the shell take hardware Back while a mini-app page is open, and sends it the `superapp:back` event |
 | `SuperAppNetworkModule.java`, `Connectivity.java` | Whether the phone is online (a validated connection, not just a joined Wi-Fi), and a callback when that changes |

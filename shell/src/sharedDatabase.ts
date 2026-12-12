@@ -1,6 +1,7 @@
 import type { SqlEngine } from 'lynx-superapp/host';
-import { NativeStorage } from 'lynx-superapp/host';
+import { NativeCipher, NativeStorage } from 'lynx-superapp/host';
 import {
+  EncryptedSnapshots,
   SqliteEngine,
   StorageSnapshots,
   base64ToBytes,
@@ -49,14 +50,23 @@ class ServerSnapshots implements SnapshotStore {
  * SQL.
  *
  * The database file is kept on the device when the app can store files (the
- * Android app), so it works offline. Otherwise (Lynx Explorer) its latest
- * copy is kept on the registry server, or only in memory without an endpoint.
+ * Android app), so it works offline. There it is encrypted with an AES key in
+ * the Android Keystore: the app creates the key the first time the database
+ * is saved and reuses it after, and the key never reaches JavaScript. A
+ * database saved unencrypted by an older build is encrypted on first load.
+ *
+ * Otherwise (Lynx Explorer) its latest copy is kept on the registry server,
+ * or only in memory without an endpoint.
  */
 export function createSharedDatabase(endpoint: string | undefined): SqlEngine {
   // SQLite is only needed where mini-app code runs, not on the thread that draws.
   'background only';
   const snapshots = NativeStorage.available()
-    ? new StorageSnapshots(new NativeStorage())
+    ? // Fails loudly rather than store plain data if the crypto module is missing.
+      new EncryptedSnapshots(
+        new StorageSnapshots(new NativeStorage()),
+        new NativeCipher({ keyAlias: 'superapp-database' }),
+      )
     : endpoint
       ? new ServerSnapshots(endpoint)
       : undefined;

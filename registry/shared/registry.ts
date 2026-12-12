@@ -7,6 +7,10 @@ import type { RegistryEntry } from 'lynx-superapp/registry';
  *   home  the shell puts its widget on the home screen, in this order
  *   game  the dashboard lists it, and the arcade page can run it
  *
+ * preload: true fetches the bundle as soon as the app has the list, so the
+ * arcade page and its games work offline without having been opened. The
+ * home widgets need no flag: they load on every launch.
+ *
  * None of them imports another. They meet only through the host:
  *   controller --input:key event--> the running game
  *   the running game --game:score state, game:over event--> highscore, dashboard
@@ -57,6 +61,7 @@ export const MINIAPPS: RegistryEntry[] = [
     color: '#2f3640',
     modes: ['route'],
     permissions: ['catalog', 'embed'],
+    preload: true,
     port: 3108,
   },
   {
@@ -69,6 +74,7 @@ export const MINIAPPS: RegistryEntry[] = [
     permissions: ['events', 'state'],
     tags: ['game'],
     meta: { controls: 'dpad' },
+    preload: true,
     port: 3104,
   },
   {
@@ -81,6 +87,7 @@ export const MINIAPPS: RegistryEntry[] = [
     permissions: ['events', 'state'],
     tags: ['game'],
     meta: { controls: 'horizontal' },
+    preload: true,
     port: 3107,
   },
   {
@@ -91,6 +98,7 @@ export const MINIAPPS: RegistryEntry[] = [
     color: '#d9892b',
     modes: ['embedded'],
     permissions: ['events'],
+    preload: true,
     port: 3105,
   },
   {
@@ -101,6 +109,7 @@ export const MINIAPPS: RegistryEntry[] = [
     color: '#7a5cd6',
     modes: ['embedded', 'route'],
     permissions: ['catalog', 'events', 'sql', 'state', 'storage', 'toast'],
+    preload: true,
     port: 3106,
   },
 ];

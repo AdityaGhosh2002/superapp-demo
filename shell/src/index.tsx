@@ -3,6 +3,7 @@ import { root } from '@lynx-js/react';
 import {
   CachedRegistryClient,
   NativeBackButton,
+  NativeBundlePreloader,
   NativeNetworkStatus,
   NativeStorage,
   SuperAppProvider,
@@ -40,6 +41,10 @@ const registry = new CachedRegistryClient(
 const network = new NativeNetworkStatus();
 // In the Android app, Back closes the open mini-app page before the app.
 const backButton = new NativeBackButton();
+// Mini-apps marked `preload` in the registry are fetched as soon as the list
+// arrives (on the first launch after install, the first list), so they open
+// offline before anyone has opened them. Does nothing in Lynx Explorer.
+const preloader = new NativeBundlePreloader();
 
 // Everything the shell customises is passed in here; the framework is not edited.
 root.render(
@@ -49,6 +54,7 @@ root.render(
     storage={storage}
     network={network}
     backButton={backButton}
+    preloader={preloader}
     sql={() => createSharedDatabase(databaseUrl)}
     decorators={[recordHostCalls]}
     renderLoading={renderLoading}

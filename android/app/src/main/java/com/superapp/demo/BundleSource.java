@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -54,6 +55,13 @@ import okhttp3.ResponseBody;
  * (network errors, timeouts, 5xx). An answer that says the bundle is gone or
  * not allowed (401, 403, 404, 410) is final: a withdrawn mini-app does not
  * keep running from the device.
+ *
+ * Preloading ({@link #preload}): lynx-superapp asks for the bundles of
+ * mini-apps marked preload as soon as it has the mini-app list, so they open
+ * offline without having been opened. A preload is an ordinary load whose
+ * bytes are only kept, with the same checks; a URL already kept with a
+ * matching digest is skipped. Preloads run one at a time, so they never take
+ * more than one download slot from bundles the user is waiting for.
  */
 final class BundleSource {
     interface Result {
@@ -64,6 +72,15 @@ final class BundleSource {
     static final long MAX_KEPT_BYTES = 100L * 1024 * 1024;
     static final int MAX_KEPT_FILES = 64;
     static final int THREADS = 4;
+    /** More than the registry may list, so one list never overflows the queue. */
+    static final int MAX_QUEUED_PRELOADS = 256;
+
+    private static volatile BundleSource active;
+
+    /** The fetcher of the running activity, for the SuperAppBundles module. */
+    static BundleSource active() {
+        return active;
+    }
 
     private static final String TAG = "SuperApp";
     private final Context context;
@@ -81,6 +98,8 @@ final class BundleSource {
     /** Requests waiting on a download already running, by URL. */
     private final Map<String, List<Result>> waiting = new HashMap<>();
     private final List<Call> calls = new ArrayList<>();
+    private final ThreadPoolExecutor preloads = new ThreadPoolExecutor(
+            1, 1, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(MAX_QUEUED_PRELOADS));
     private volatile boolean shutDown;
 
     BundleSource(Context context) {
@@ -88,6 +107,53 @@ final class BundleSource {
         // In files, not cache: Android may clear the cache folder when space is low.
         this.cacheFolder = new File(this.context.getFilesDir(), "bundles");
         executor.allowCoreThreadTimeOut(true);
+        preloads.allowCoreThreadTimeOut(true);
+        active = this;
+    }
+
+    /**
+     * Fetches and keeps a mini-app bundle in the background without running
+     * it. Returns null once queued, or why it was refused.
+     */
+    String preload(String location) {
+        if (location == null
+                || !(location.startsWith("http://") || location.startsWith("https://"))) {
+            return "only http(s) bundle URLs can be preloaded";
+        }
+        if (shutDown) {
+            return "the app is closing";
+        }
+        try {
+            preloads.execute(() -> preloadNow(location));
+            return null;
+        } catch (RejectedExecutionException rejected) {
+            return "too many preloads waiting";
+        }
+    }
+
+    private void preloadNow(String location) {
+        if (shutDown) {
+            return;
+        }
+        byte[] kept = kept(location);
+        if (kept != null && matches(kept, expectedDigest(location))) {
+            return;
+        }
+        CountDownLatch done = new CountDownLatch(1);
+        load(location, (bytes, error) -> {
+            if (error != null) {
+                Log.w(TAG, "Could not preload " + location + ": " + error.getMessage());
+            } else {
+                Log.i(TAG, "Preloaded " + location);
+            }
+            done.countDown();
+        });
+        try {
+            // One at a time; shutdown interrupts the wait.
+            done.await(90, TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /** Never blocks the caller: `result` is called from a background thread, never after shutdown. */
@@ -121,6 +187,10 @@ final class BundleSource {
     /** Cancels downloads and stops calling back. Called when the activity is destroyed. */
     void shutdown() {
         shutDown = true;
+        if (active == this) {
+            active = null;
+        }
+        preloads.shutdownNow();
         executor.shutdownNow();
         synchronized (calls) {
             for (Call call : calls) {

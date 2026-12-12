@@ -6,7 +6,7 @@ In the Android app, the arcade keeps working without a connection, using what th
   <img src="media/offline-demo.gif" width="300" alt="Recording: the arcade going offline and coming back online">
 </p>
 
-The GIF plays at 1.5× speed. The [full-speed MP4 (220 KB)](media/offline-demo.mp4) is also available. It was recorded on the Android 14 emulator.
+The GIF plays at 1.5× speed. The [full-speed MP4 (220 KB)](media/offline-demo.mp4) is also available. It was recorded on the Android 14 emulator, before preloading was added. Snake is now preloaded, so the *not available offline* step at 0:42 no longer happens for it. See [step 2](#2-bundles-are-kept-on-the-phone).
 
 ## What the recording shows
 
@@ -61,11 +61,11 @@ const registry = new CachedRegistryClient(new AppRegistryClient(registryUrl), ne
 
 [BundleSource.java](../android/app/src/main/java/com/superapp/demo/BundleSource.java) fetches every bundle from the network first, with a 3-second connect timeout. It writes each bundle to `files/bundles/<sha256 of the URL>`. When the network fails, it serves the kept copy. If there is no kept copy, it reports an error, which the shell turns into the *not available offline* message. Kept copies are checked against the digest in the signed list just like fresh downloads. If the server answers 401, 403, 404 or 410, the kept copy is forgotten instead of used.
 
-A mini-app works offline only after it has been opened once while online. The app does not download mini-apps in advance.
+A mini-app works offline once it has been opened while online, or once it has been **preloaded**. Registry entries with `preload: true` (the arcade page and its games) are downloaded in the background as soon as the app gets the mini-app list from the registry, so on a fresh install they work offline from the first launch with a connection. Preloads run one at a time, skip bundles already kept, and go through the same digest checks.
 
 ### 3. Data stays on the phone
 
-The scores and the shared SQL database are saved with `SuperAppStorage`. That native module writes one file per key under `files/superapp-storage`, using a temporary file and a rename, so a crash cannot leave a half-written file. In the browser, where the module does not exist, the same code falls back to the demo server.
+The scores and the shared SQL database are saved with `SuperAppStorage`. The database is encrypted first, with an AES key kept in the Android Keystore, created the first time it is needed and reused after. That native module writes one file per key under `files/superapp-storage`, using a temporary file and a rename, so a crash cannot leave a half-written file. In the browser, where the module does not exist, the same code falls back to the demo server.
 
 ### 4. The shell knows when it is offline
 
@@ -106,9 +106,9 @@ sequenceDiagram
 
 | Part | Responsibility |
 |---|---|
-| `lynx-superapp` | saves the list (`CachedRegistryClient`), tracks online state and retries (`RegistrySync`, `NativeNetworkStatus`), retries failed mini-apps, versioned bundle URLs, device storage adapter (`NativeStorage`, `StorageSnapshots`) |
+| `lynx-superapp` | saves the list (`CachedRegistryClient`), tracks online state and retries (`RegistrySync`, `NativeNetworkStatus`), retries failed mini-apps, versioned bundle URLs, device storage adapter (`NativeStorage`, `StorageSnapshots`), preloading (`Preloading`, `NativeBundlePreloader`), database encryption (`EncryptedSnapshots`, `NativeCipher`) |
 | Shell ([index.tsx](../shell/src/index.tsx), [App.tsx](../shell/src/App.tsx), [miniAppUi.tsx](../shell/src/miniAppUi.tsx)) | wires up those pieces, shows the offline banner and the *not available offline* message |
-| Android app ([android/](../android/app/src/main/java/com/superapp/demo)) | the `SuperAppStorage` and `SuperAppNetwork` modules, the `superapp:network` event, the bundle fetcher that keeps copies |
+| Android app ([android/](../android/app/src/main/java/com/superapp/demo)) | the `SuperAppStorage`, `SuperAppNetwork`, `SuperAppBundles` and `SuperAppCrypto` modules, the `superapp:network` event, the bundle fetcher that keeps and preloads copies |
 
 The framework's side, with the native contract any host app must implement, is described in [lynx-superapp's README](https://github.com/AdityaGhosh2002/lynx-superapp#working-offline).
 
@@ -127,7 +127,8 @@ To watch the update arrive, bump a mini-app's `version` in [registry/shared/regi
 
 ## Limits
 
-- Only mini-apps opened at least once while online are available offline.
+- Only mini-apps opened or preloaded while online are available offline. A first launch with no connection has nothing to preload.
+- Preloaded copies share the bundle cache's limits (100 MB, 64 files), so on a crowded cache the least recently used can be evicted.
 - Changes made offline stay on the phone. Nothing is synced to a server.
 - A saved list is used however old it is. The framework can refuse old copies (`maxAge`), but the demo does not set it, so a mini-app removed from the registry stays usable offline until the phone reconnects.
 - Offline support is in the Android app only. The browser version has no device storage or bundle copies.
