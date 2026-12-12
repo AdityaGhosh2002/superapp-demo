@@ -230,11 +230,11 @@ Everything here is demo-grade: the signed-in user is hard-coded, the registry se
 
 ### Known dependency findings
 
-`npm audit` reports these. None has an upstream fix yet; all are in build or dev tooling, not in the app.
+`npm audit` reports these. None can be fixed from here yet; all are in build or dev tooling, not in the app.
 
 | Package | Severity | Comes from | Why it is accepted for now |
 |---|---|---|---|
-| `css-what` < 8.1.0 | moderate | `cssnano` → `svgo` (Rsbuild CSS minifying) | Build time only, on the project's own CSS. svgo's latest release still needs css-what 7. |
+| `css-what` < 8.1.0 | moderate | `@modern-js/builder` → svgo 3 (the registry's build) | Build time only, on the registry's own CSS. The Lynx builds (shell and mini-apps) use svgo 4, which `package.json` moves to the fixed 8.1.0 with an override. svgo 3 asks for css-what 6 and loads it as CommonJS, so it is left alone. |
 | `react-router` 7.18.4 | high | `@modern-js/runtime-utils`, which pins that exact version | Used by the registry's dev server only. Overriding it leaves Modern.js with a mismatched copy; wait for Modern.js to update. |
 | `tar` ≤ 8.0.1 | high | `@vercel/nft` → `@mapbox/node-pre-gyp` (Modern.js deploy tooling) | Build time only; it unpacks no untrusted archives here. |
 | `glob`, `minimatch` | moderate | `@vercel/nft` | Build time only, on the project's own files. |
