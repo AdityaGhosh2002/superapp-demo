@@ -9,7 +9,8 @@
     "serve": "modern serve",
     "check": "rs check",
     "lint": "rs lint",
-    "format": "rs fmt"
+    "format": "rs fmt",
+    "tls": "node scripts/tls.mjs"
   },
   "engines": {
     "node": "^22.18.0 || >=24.3.0"

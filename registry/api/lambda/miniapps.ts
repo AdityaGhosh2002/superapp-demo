@@ -59,10 +59,20 @@ async function integrityOf(id: string, bundle = 'main.lynx.bundle'): Promise<str
  * list and every bundle. A mini-app that is not built has no digest and is
  * left out, since the app would refuse it anyway.
  * Without one: the plain list, which only unsigned shells accept.
+ *
+ * Asked over HTTPS through the development proxy, bundle URLs are HTTPS too.
  */
 export const get = async (): Promise<RegistryResponse | ReturnType<typeof signRegistry>> => {
   const c = useHonoContext();
-  const plain = resolveRegistry(MINIAPPS, new URL(c.req.url).hostname);
+  const hostname = new URL(c.req.url).hostname;
+  // Reached through scripts/https-proxy.mjs: list the mini-apps at their HTTPS
+  // ports too (3104 -> 4104), so a release-like build never needs plain HTTP.
+  const overHttps = c.req.header('x-forwarded-proto') === 'https';
+  const plain = resolveRegistry(
+    MINIAPPS,
+    hostname,
+    overHttps ? { origin: (port) => `https://${hostname}:${port + 1000}` } : {},
+  );
   const privateKey = await signingKey();
   if (!privateKey) {
     return plain;

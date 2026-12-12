@@ -5,17 +5,20 @@ import android.util.Log;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.RejectedExecutionException;
@@ -62,6 +65,12 @@ import okhttp3.ResponseBody;
  * bytes are only kept, with the same checks; a URL already kept with a
  * matching digest is skipped. Preloads run one at a time, so they never take
  * more than one download slot from bundles the user is waiting for.
+ *
+ * Preloaded bundles are pinned: when the cache is over its caps, unpinned
+ * copies go first, so a preloaded mini-app stays available offline. One pin
+ * per bundle URL without its query, so preloading a new version of a
+ * mini-app moves the pin off the old one. Pins outlive the process
+ * (files/bundle-pins.properties); a 401/403/404/410 drops the pin too.
  */
 final class BundleSource {
     interface Result {
@@ -94,6 +103,9 @@ final class BundleSource {
             .callTimeout(60, TimeUnit.SECONDS)
             .build();
     private final File cacheFolder;
+    private final File pinsFile;
+    /** Bundle URL without its query -> name of the kept file. Guarded by cacheLock. */
+    private final Properties pins = new Properties();
     private final Object cacheLock = new Object();
     /** Requests waiting on a download already running, by URL. */
     private final Map<String, List<Result>> waiting = new HashMap<>();
@@ -106,6 +118,8 @@ final class BundleSource {
         this.context = context.getApplicationContext();
         // In files, not cache: Android may clear the cache folder when space is low.
         this.cacheFolder = new File(this.context.getFilesDir(), "bundles");
+        this.pinsFile = new File(this.context.getFilesDir(), "bundle-pins.properties");
+        loadPins();
         executor.allowCoreThreadTimeOut(true);
         preloads.allowCoreThreadTimeOut(true);
         active = this;
@@ -123,6 +137,7 @@ final class BundleSource {
         if (shutDown) {
             return "the app is closing";
         }
+        pin(location);
         try {
             preloads.execute(() -> preloadNow(location));
             return null;
@@ -378,23 +393,121 @@ final class BundleSource {
 
     private void forget(String location) {
         synchronized (cacheLock) {
-            fileFor(location).delete();
+            File file = fileFor(location);
+            file.delete();
+            if (pins.values().remove(file.getName())) {
+                savePins();
+            }
         }
     }
 
-    /** Evicts the least recently used copies beyond the caps. Call with cacheLock held. */
+    /** The URL without query or fragment: one pin per mini-app bundle, whatever its version. */
+    static String pinKey(String location) {
+        int cut = location.length();
+        int query = location.indexOf('?');
+        int hash = location.indexOf('#');
+        if (query != -1) cut = Math.min(cut, query);
+        if (hash != -1) cut = Math.min(cut, hash);
+        return location.substring(0, cut);
+    }
+
+    private void pin(String location) {
+        synchronized (cacheLock) {
+            String name = fileFor(location).getName();
+            if (!name.equals(pins.getProperty(pinKey(location)))) {
+                pins.setProperty(pinKey(location), name);
+                savePins();
+            }
+        }
+    }
+
+    private void loadPins() {
+        synchronized (cacheLock) {
+            if (!pinsFile.exists()) {
+                return;
+            }
+            try (FileInputStream in = new FileInputStream(pinsFile)) {
+                pins.load(in);
+            } catch (IOException | IllegalArgumentException error) {
+                // Only a preference for what to keep: start without pins.
+                Log.w(TAG, "Could not read the bundle pins", error);
+                pins.clear();
+            }
+        }
+    }
+
+    /** Call with cacheLock held. Written to a temporary file, then swapped in. */
+    private void savePins() {
+        File temp = new File(pinsFile.getPath() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(temp)) {
+            pins.store(out, "Preloaded bundles kept first");
+            out.getFD().sync();
+            Files.move(temp.toPath(), pinsFile.toPath(),
+                    StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException error) {
+            Log.w(TAG, "Could not save the bundle pins", error);
+            temp.delete();
+        }
+    }
+
+    /**
+     * Evicts copies beyond the caps: unpinned ones first, least recently used
+     * first; pinned ones only if they alone exceed the caps. Call with
+     * cacheLock held.
+     */
     private void trim() {
         File[] files = cacheFolder.listFiles((dir, name) -> !name.endsWith(".tmp"));
         if (files == null) {
             return;
         }
-        Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
+        List<Kept> kept = new ArrayList<>();
+        for (File file : files) {
+            kept.add(new Kept(file.getName(), file.length(), file.lastModified()));
+        }
+        Set<String> pinned = new HashSet<>();
+        for (Object name : pins.values()) {
+            pinned.add((String) name);
+        }
+        for (String name : evictions(kept, pinned, MAX_KEPT_FILES, MAX_KEPT_BYTES)) {
+            new File(cacheFolder, name).delete();
+        }
+    }
+
+    /** A kept bundle file, as the eviction rule sees it. */
+    static final class Kept {
+        final String name;
+        final long size;
+        final long lastUsed;
+
+        Kept(String name, long size, long lastUsed) {
+            this.name = name;
+            this.size = size;
+            this.lastUsed = lastUsed;
+        }
+    }
+
+    /**
+     * The files to delete so the rest fit in `maxFiles` and `maxBytes`.
+     * Files are considered pinned first, then most recently used first; each
+     * is kept if it still fits, so one large file does not push out smaller
+     * ones after it.
+     */
+    static List<String> evictions(List<Kept> files, Set<String> pinned, int maxFiles, long maxBytes) {
+        List<Kept> order = new ArrayList<>(files);
+        order.sort(Comparator
+                .comparing((Kept file) -> !pinned.contains(file.name))
+                .thenComparing(Comparator.comparingLong((Kept file) -> file.lastUsed).reversed()));
+        List<String> evict = new ArrayList<>();
+        int count = 0;
         long total = 0;
-        for (int i = 0; i < files.length; i++) {
-            total += files[i].length();
-            if (i >= MAX_KEPT_FILES || total > MAX_KEPT_BYTES) {
-                files[i].delete();
+        for (Kept file : order) {
+            if (count < maxFiles && total + file.size <= maxBytes) {
+                count++;
+                total += file.size;
+            } else {
+                evict.add(file.name);
             }
         }
+        return evict;
     }
 }

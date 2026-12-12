@@ -108,6 +108,8 @@ npm run build        # builds all ten projects
 npm test             # 10 tests: the two games run in a fake page through the keyboard bridge
 ```
 
+The Android unit tests (the bundle cache's eviction order and digests) run with `./gradlew testDebugUnitTest` in `android/`. [CI](.github/workflows/ci.yml) runs the web build and tests, and on a second job the Android unit tests and the debug and release builds.
+
 ### Working offline
 
 In the Android app the demo keeps working without a connection, on what the phone saw last. **[Watch the recording and read how it works step by step](docs/OFFLINE.md).**
@@ -126,9 +128,9 @@ How the parts split the work:
 
 | Part | Does |
 |---|---|
-| `lynx-superapp` | saves the mini-app list, knows when the shell is offline, retries with back-off (15 s, doubling to 2 min) and when the phone reconnects, retries failed mini-apps, loads a mini-app whose version changed, preloads marked mini-apps, encrypts the database |
-| Shell ([index.tsx](shell/src/index.tsx), [App.tsx](shell/src/App.tsx)) | chooses device storage, shows the offline banner and the "not available offline" message |
-| Android app ([android/](android/app/src/main/java/com/superapp/demo)) | `SuperAppStorage`, `SuperAppNetwork`, `SuperAppBundles` and `SuperAppCrypto` native modules, the `superapp:network` event, and a bundle fetcher that checks each bundle's digest, keeps it, preloads on request, and uses the kept copy when the network fails |
+| `lynx-superapp` | saves the mini-app list, knows when the shell is offline, retries with back-off (15 s, doubling to 2 min) and when the phone reconnects, retries failed mini-apps, loads a mini-app whose version changed, preloads marked mini-apps, encrypts the database and mini-app storage, clears data it cannot decrypt |
+| Shell ([index.tsx](shell/src/index.tsx), [App.tsx](shell/src/App.tsx)) | chooses device storage, shows the offline banner, the "not available offline" message and the notice when saved data was cleared |
+| Android app ([android/](android/app/src/main/java/com/superapp/demo)) | `SuperAppStorage`, `SuperAppNetwork`, `SuperAppBundles` and `SuperAppCrypto` native modules, the `superapp:network` event, and a bundle fetcher that checks each bundle's digest, keeps it, preloads on request (preloaded copies are evicted last), and uses the kept copy when the network fails |
 
 To deploy a new version of a mini-app, rebuild it and bump its `version` in [registry/shared/registry.ts](registry/shared/registry.ts): phones pick it up the next time they reach the registry.
 
@@ -165,21 +167,47 @@ The Android app accepts only a mini-app list signed by the registry, and runs on
 
 Lynx Explorer has no verifier module, so there the shell uses the plain unsigned list.
 
-### Preloading and the encrypted database
+### Preloading and encrypted data
 
 <img src="docs/screenshots/11-offline-preloaded.png" width="230" align="right" alt="Snake running offline on a fresh install, never opened">
 
-**Preloading.** The arcade page and everything on it (`arcade`, `snake`, `dodge`, `controller`, `highscore`) have `preload: true` in [registry/shared/registry.ts](registry/shared/registry.ts). On the first launch after install, as soon as the signed list arrives, the app downloads those bundles in the background, one at a time, with the same digest checks as when a bundle is opened. The home widgets need no flag because they load on every launch. The screenshot shows a fresh install restarted in airplane mode: Snake runs although nobody had opened it.
+**Preloading.** The arcade page and everything on it (`arcade`, `snake`, `dodge`, `controller`, `highscore`) have `preload: true` in [registry/shared/registry.ts](registry/shared/registry.ts). On the first launch after install, as soon as the signed list arrives, the app downloads those bundles in the background, one at a time, with the same digest checks as when a bundle is opened. The home widgets need no flag because they load on every launch. Preloaded bundles are pinned: when the bundle cache is full (100 MB or 64 files), they are the last to go. The screenshot shows a fresh install restarted in airplane mode: Snake runs although nobody had opened it.
 
 Android runs no app code at install time, so "at install" means the first launch with a connection.
 
 **Encrypted database.** The shared SQLite database is encrypted before it is written to the phone. [SuperAppCryptoModule.java](android/app/src/main/java/com/superapp/demo/SuperAppCryptoModule.java) creates an AES-256 key in the Android Keystore the first time the database is saved, under the alias `superapp-database`, and reuses it after. The key never leaves the Keystore; JavaScript only sees the database itself and the encrypted bytes. Each save uses AES-GCM with a fresh IV, so a changed file fails to decrypt instead of loading wrong data. A database saved by an older, unencrypted build is encrypted the first time it loads.
 
-Uninstalling the app deletes the key along with the data, and backups are off, so a database never lands on a device without its key. Mini-app storage (scores, settings) and the saved mini-app list are still plain files.
+**Encrypted storage.** Mini-app storage (scores, settings) and the saved mini-app list are encrypted too, with a second key, `superapp-storage` ([index.tsx](shell/src/index.tsx), using the framework's `EncryptedStorage`). Values saved by an older build are encrypted the first time they are read. In Lynx Explorer and the browser, where there is no Keystore, values stay plain.
+
+Uninstalling the app deletes the keys along with the data, and backups are off, so encrypted data never lands on a device without its key.
+
+<img src="docs/screenshots/12-data-reset.png" width="230" align="right" alt="Notice that some saved data was cleared">
+
+**When a key is lost.** Android can invalidate a Keystore key, for example after a security change on the device. The crypto module then deletes the old key and creates a new one for the next save. Data saved under the old key can no longer be read, so the shell clears it instead of failing ([dataResets.ts](shell/src/dataResets.ts)) and tells the user what went. The mini-app list is fetched again; scores and the database start empty. The screenshot shows this after the stored files were damaged on purpose.
+
+<br clear="right">
 
 ### Release builds
 
-`assembleRelease` signs with a keystore given by the `SUPERAPP_KEYSTORE`, `SUPERAPP_KEYSTORE_PASSWORD`, `SUPERAPP_KEY_ALIAS` and `SUPERAPP_KEY_PASSWORD` environment variables or Gradle properties. Release builds allow HTTPS only; plain HTTP to the dev servers is allowed only in debug builds. R8 shrinking is still off, and a release build has not been tested end to end.
+`assembleRelease` signs with a keystore given by the `SUPERAPP_KEYSTORE`, `SUPERAPP_KEYSTORE_PASSWORD`, `SUPERAPP_KEY_ALIAS` and `SUPERAPP_KEY_PASSWORD` environment variables or Gradle properties. Release builds allow HTTPS only; plain HTTP to the dev servers is allowed only in debug builds. R8 shrinks and obfuscates release builds. Lynx's native code calls back into its Java classes by name, so [proguard-rules.pro](android/app/proguard-rules.pro) keeps `com.lynx.**` whole; without that the release crashes at start.
+
+```sh
+SUPERAPP_REGISTRY_URL=https://registry.example.com/api/miniapps npm run apk:release
+# builds the shell for that registry, then android/dist/app-release.apk
+```
+
+Since a release build refuses plain HTTP, it needs a registry and bundle servers on HTTPS with a certificate the phone trusts.
+
+**Staging build.** To try a release build against the dev servers, `npm run apk:staging` builds `app-staging.apk`: the release build (R8, no debugging, HTTPS only) with its own app id (`com.superapp.demo.staging`), signed with the debug key, and trusting a dev certificate authority that `npm run tls` creates in `registry/.keys/tls/`. `npm run https` then serves the registry on :8443 and the bundles on :4104-4111 over HTTPS, in front of `npm run services`.
+
+```sh
+npm run services     # terminal 1
+npm run https        # terminal 2
+npm run apk:staging  # creates the dev CA, builds the shell for https://<this computer>:8443
+adb install -r android/dist/app-staging.apk
+```
+
+Never ship the staging build: it trusts the dev CA, whose private key sits on this computer.
 
 ### Trying a local change to the framework
 
@@ -187,13 +215,26 @@ With the framework repository cloned next to this one:
 
 ```sh
 npm install ../lynx-superapp --install-links   # a copy of the local checkout
-npm install lynx-superapp@^0.4.0               # back to the published version
+npm install lynx-superapp@^0.5.0               # back to the published version
 ```
 
 ## What has been verified
 
 On the Android emulator (Android 14, x86_64) with the APK built here: the home screen, both games with the on-screen controller, live scores, high-score toasts, the stats page, the SQL leaderboard, data surviving an app restart, and updating a mini-app without rebuilding the APK. For offline use: losing the connection with the app open, restarting in airplane mode, opening cached and never-opened mini-apps offline, reconnecting (automatic retry and an updated mini-app), and the server going down while the phone stays online. It has not been run on a physical phone or on iOS, and the query times in the screenshots are laptop speeds.
 
-Also on the emulator: preloading on a fresh install (Snake opened offline without ever being opened online); the database encrypted with a Keystore key created on first use, read back after a restart, and an older unencrypted database converted with its scores intact; the signed list is accepted, a list tampered with after signing is refused, a bundle with a wrong digest fails alone, and hardware Back closes a page and then the app.
+Also on the emulator: preloading on a fresh install (Snake opened offline without ever being opened online); the database encrypted with a Keystore key created on first use, read back after a restart, and an older unencrypted database converted with its scores intact; the signed list is accepted, a list tampered with after signing is refused, a bundle with a wrong digest fails alone, and hardware Back closes a page and then the app. In 0.5: mini-app storage and the saved list encrypted (older plain values converted), damaged stored data cleared with the notice shown, the release build with R8 starting and refusing plain HTTP (signed with a throwaway keystore), and the staging build loading the signed list and the bundles over HTTPS and running Snake.
 
-Everything here is demo-grade: the signed-in user is hard-coded, the registry server has no authentication, and debug builds allow plain HTTP to the dev servers. The shared database is encrypted; mini-app storage and the saved mini-app list are not.
+Not reproduced on a device: a Keystore key actually invalidated by Android (the recovery path was exercised by damaging the stored data instead), and eviction of pinned bundles from a full cache (covered by the unit tests only).
+
+Everything here is demo-grade: the signed-in user is hard-coded, the registry server has no authentication, and debug builds allow plain HTTP to the dev servers.
+
+### Known dependency findings
+
+`npm audit` reports these. None has an upstream fix yet; all are in build or dev tooling, not in the app.
+
+| Package | Severity | Comes from | Why it is accepted for now |
+|---|---|---|---|
+| `css-what` < 8.1.0 | moderate | `cssnano` → `svgo` (Rsbuild CSS minifying) | Build time only, on the project's own CSS. svgo's latest release still needs css-what 7. |
+| `react-router` 7.18.4 | high | `@modern-js/runtime-utils`, which pins that exact version | Used by the registry's dev server only. Overriding it leaves Modern.js with a mismatched copy; wait for Modern.js to update. |
+| `tar` ≤ 8.0.1 | high | `@vercel/nft` → `@mapbox/node-pre-gyp` (Modern.js deploy tooling) | Build time only; it unpacks no untrusted archives here. |
+| `glob`, `minimatch` | moderate | `@vercel/nft` | Build time only, on the project's own files. |

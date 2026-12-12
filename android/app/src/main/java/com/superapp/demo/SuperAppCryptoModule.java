@@ -2,6 +2,7 @@ package com.superapp.demo;
 
 import android.content.Context;
 import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyPermanentlyInvalidatedException;
 import android.security.keystore.KeyProperties;
 import android.util.Base64;
 import android.util.Log;
@@ -13,6 +14,7 @@ import com.lynx.react.bridge.JavaOnlyMap;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyStore;
+import java.security.UnrecoverableKeyException;
 import java.util.Arrays;
 import java.util.regex.Pattern;
 
@@ -58,7 +60,16 @@ public class SuperAppCryptoModule extends LynxModule {
             byte[] plain = decode(base64);
             Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
             // The Keystore picks a fresh random IV for every encryption.
-            cipher.init(Cipher.ENCRYPT_MODE, key(alias, true));
+            try {
+                cipher.init(Cipher.ENCRYPT_MODE, key(alias, true));
+            } catch (KeyPermanentlyInvalidatedException | UnrecoverableKeyException broken) {
+                // The key can no longer be used. Data sealed with it is lost
+                // anyway (the shell is told when it fails to decrypt), so a
+                // new key lets saving work again instead of failing forever.
+                Log.w(TAG, "The Keystore key " + alias + " is unusable; creating a new one", broken);
+                deleteKey(alias);
+                cipher.init(Cipher.ENCRYPT_MODE, key(alias, true));
+            }
             cipher.updateAAD(alias.getBytes(StandardCharsets.UTF_8));
             byte[] iv = cipher.getIV();
             byte[] body = cipher.doFinal(plain);
@@ -121,6 +132,13 @@ public class SuperAppCryptoModule extends LynxModule {
                 .build());
         Log.i(TAG, "Created the Keystore key " + alias);
         return generator.generateKey();
+    }
+
+    private static synchronized void deleteKey(String alias)
+            throws GeneralSecurityException, java.io.IOException {
+        KeyStore keyStore = KeyStore.getInstance(KEYSTORE);
+        keyStore.load(null);
+        keyStore.deleteEntry(PREFIX + alias);
     }
 
     private static byte[] decode(String base64) throws GeneralSecurityException {

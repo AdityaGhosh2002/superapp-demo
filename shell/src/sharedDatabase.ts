@@ -9,6 +9,8 @@ import {
 } from 'lynx-superapp/sqlite';
 import type { SnapshotStore } from 'lynx-superapp/sqlite';
 
+import { reportDataReset } from './dataResets.js';
+
 /**
  * Keeps the latest copy of the database on the registry server. The server
  * only stores the file: every query runs in the app.
@@ -66,6 +68,12 @@ export function createSharedDatabase(endpoint: string | undefined): SqlEngine {
       new EncryptedSnapshots(
         new StorageSnapshots(new NativeStorage()),
         new NativeCipher({ keyAlias: 'superapp-database' }),
+        {
+          // A database this device can no longer decrypt is replaced by an
+          // empty one, and the user is told; otherwise SQL would stay broken.
+          unreadable: 'reset',
+          onReset: () => reportDataReset('the shared database'),
+        },
       )
     : endpoint
       ? new ServerSnapshots(endpoint)

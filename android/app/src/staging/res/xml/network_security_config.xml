@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The staging build: release settings (R8, not debuggable, no plain HTTP),
+  but it also trusts the development CA from `npm run tls`, so it can be
+  tested end to end against `npm run https` on this machine. Never ship it.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />
+            <certificates src="@raw/dev_ca" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -2,8 +2,10 @@ import './devtools.js';
 import { root } from '@lynx-js/react';
 import {
   CachedRegistryClient,
+  EncryptedStorage,
   NativeBackButton,
   NativeBundlePreloader,
+  NativeCipher,
   NativeNetworkStatus,
   NativeStorage,
   SuperAppProvider,
@@ -12,6 +14,7 @@ import {
 
 import { App } from './App.js';
 import { recordHostCalls } from './callLog.js';
+import { reportDataReset } from './dataResets.js';
 import { renderError, renderLoading } from './miniAppUi.js';
 import { AppRegistryClient } from './registryClient.js';
 import { ServerStorage } from './serverStorage.js';
@@ -33,10 +36,28 @@ const databaseUrl = registryUrl.replace(/\/api\/miniapps$/, '/api/database');
 // stays on the phone, the last mini-app list is saved there, and the app
 // reports when the connection comes and goes. Mini-app bundles are kept on
 // the phone by the app itself. Elsewhere they fall back as noted.
-const storage = new NativeStorage({ fallback: new ServerStorage(storageUrl) });
+//
+// On the device, every saved value is encrypted with an AES key kept in the
+// Android Keystore (created on first use, reused after). Data that cannot be
+// decrypted any more is cleared and the user is told, rather than leaving
+// the app stuck. In Lynx Explorer, where data is not on the device, values
+// pass through as they are.
+const storageCipher = new NativeCipher({ keyAlias: 'superapp-storage' });
+const encrypted = (inner: NativeStorage, what: string) =>
+  new EncryptedStorage(inner, storageCipher, {
+    when: () => NativeStorage.available(),
+    unreadable: 'reset',
+    onReset: () => reportDataReset(what),
+  });
+const storage = encrypted(
+  new NativeStorage({ fallback: new ServerStorage(storageUrl) }),
+  'mini-app data',
+);
+// Falls back to memory: the list then lasts one session.
+const registryStorage = encrypted(new NativeStorage(), 'the saved mini-app list');
 const registry = new CachedRegistryClient(
-  new AppRegistryClient(registryUrl), // signed and checked in the Android app
-  new NativeStorage(), // falls back to memory: the list then lasts one session
+  new AppRegistryClient(registryUrl, registryStorage), // signed and checked in the Android app
+  registryStorage,
 );
 const network = new NativeNetworkStatus();
 // In the Android app, Back closes the open mini-app page before the app.

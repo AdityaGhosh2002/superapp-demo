@@ -1,10 +1,9 @@
 import {
   HttpRegistryClient,
   NativeSignatureVerifier,
-  NativeStorage,
   SignedRegistryClient,
 } from 'lynx-superapp/host';
-import type { RegistryClient } from 'lynx-superapp/host';
+import type { RegistryClient, StorageAdapter } from 'lynx-superapp/host';
 
 /**
  * Where the mini-app list comes from, chosen on first use (native modules
@@ -17,17 +16,20 @@ import type { RegistryClient } from 'lynx-superapp/host';
  */
 export class AppRegistryClient implements RegistryClient {
   readonly source: string;
+  private readonly storage: StorageAdapter;
   private inner?: RegistryClient;
 
-  constructor(url: string) {
+  /** `storage` keeps the newest list's sequence number between launches. */
+  constructor(url: string, storage: StorageAdapter) {
     this.source = url;
+    this.storage = storage;
   }
 
   load() {
     this.inner ??= NativeSignatureVerifier.available()
       ? new SignedRegistryClient(this.source, new NativeSignatureVerifier(), {
           // Remembers the newest list seen, so an older one is refused after a restart.
-          storage: new NativeStorage(),
+          storage: this.storage,
         })
       : new HttpRegistryClient(this.source);
     return this.inner.load();

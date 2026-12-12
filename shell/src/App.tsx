@@ -4,6 +4,7 @@ import type { RegistryErrorCode } from 'lynx-superapp/host';
 
 import './App.css';
 import { Inspector } from './Inspector.js';
+import { useDataResets } from './dataResets.js';
 
 /**
  * The shell knows no mini-app by name. The home screen is whatever the
@@ -26,6 +27,7 @@ export function App() {
     registryFetchedAt,
   } = useSuperApp();
   const [inspecting, setInspecting] = useState(false);
+  const [resets, dismissResets] = useDataResets();
 
   const home = widgets.filter((app) => app.tags?.includes('home'));
 
@@ -50,6 +52,18 @@ export function App() {
                 : ''}
               Everything updates when the connection is back.
             </text>
+          </view>
+        )}
+
+        {resets.length > 0 && (
+          <view className="Notice">
+            <text className="Notice__title">Some saved data was cleared</text>
+            <text className="Notice__body">
+              {`This device could no longer read ${resets.join(', ')}, so it started fresh. This happens if the app's key was lost or the data was damaged.`}
+            </text>
+            <view className="Button" bindtap={dismissResets}>
+              <text className="Button__text">OK</text>
+            </view>
           </view>
         )}
 

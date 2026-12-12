@@ -58,13 +58,31 @@ android {
 
     buildTypes {
         release {
-            // R8 is off until Lynx's reflection-based modules are covered by
-            // keep rules and the release build is tested on a device.
-            minifyEnabled false
+            // R8 shrinks and obfuscates. Lynx's AAR brings the keep rules for
+            // its reflection-based modules; proguard-rules.pro has the rest.
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             if (releaseKeystore) {
                 signingConfig signingConfigs.release
             }
         }
+        // Release settings, plus trust in the development CA, to test the
+        // release behaviour end to end against `npm run https` (see README).
+        // Signed with the debug key and installed beside the debug app.
+        staging {
+            initWith release
+            applicationIdSuffix '.staging'
+            versionNameSuffix '-staging'
+            debuggable false
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+        }
+    }
+
+    testOptions {
+        // Android calls made outside the code under test answer defaults instead of throwing.
+        unitTests.returnDefaultValues = true
     }
 
     compileOptions {
@@ -91,13 +109,32 @@ android.sourceSets.main.assets.srcDir keyAssets
 
 tasks.named('preBuild') { dependsOn copyShellBundle, copyRegistryKeys }
 
-// The finished APK is copied to demo/android/dist, wherever the build ran.
-def publishDebugApk = tasks.register('publishDebugApk', Copy) {
-    from layout.buildDirectory.dir('outputs/apk/debug')
-    include 'app-debug.apk'
-    into rootProject.file('dist')
+// The staging build trusts the development CA created by `npm run tls`.
+def devCa = file('../../registry/.keys/tls/dev-ca.pem')
+def stagingRes = layout.buildDirectory.dir('generated/staging-res')
+def copyDevCa = tasks.register('copyDevCa', Copy) {
+    doFirst {
+        if (!devCa.exists()) {
+            throw new GradleException(
+                "No development CA at ${devCa}. Run: npm run tls -w @superapp/demo-registry")
+        }
+    }
+    from devCa
+    rename { 'dev_ca.pem' }
+    into stagingRes.map { it.dir('raw') }
 }
-tasks.matching { it.name == 'assembleDebug' }.configureEach { finalizedBy publishDebugApk }
+android.sourceSets.staging.res.srcDir stagingRes
+tasks.matching { it.name == 'preStagingBuild' }.configureEach { dependsOn copyDevCa }
+
+// Each finished APK is copied to demo/android/dist, wherever the build ran.
+['debug', 'release', 'staging'].each { variant ->
+    def publish = tasks.register("publish${variant.capitalize()}Apk", Copy) {
+        from layout.buildDirectory.dir("outputs/apk/${variant}")
+        include '*.apk'
+        into rootProject.file('dist')
+    }
+    tasks.matching { it.name == "assemble${variant.capitalize()}" }.configureEach { finalizedBy publish }
+}
 
 dependencies {
     // The Lynx engine and its JavaScript runtime
@@ -119,4 +156,7 @@ dependencies {
     implementation 'com.facebook.fresco:webpsupport:2.3.0'
     implementation 'com.facebook.fresco:animated-base:2.3.0'
     implementation 'com.squareup.okhttp3:okhttp:4.9.0'
+
+    // JVM unit tests for the pure rules (./gradlew testDebugUnitTest)
+    testImplementation 'junit:junit:4.13.2'
 }

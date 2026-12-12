@@ -316,10 +316,10 @@ flowchart LR
 |---|---|
 | `DemoApplication.java` | Starts Lynx and its services; registers the `SuperAppStorage`, `SuperAppNetwork`, `SuperAppIntegrity` and `SuperAppNavigation` native modules |
 | `MainActivity.java` | The one screen: a `LynxView` running the shell, its bundle fetchers, the connectivity events and hardware Back; tears them down in order |
-| `BundleSource.java` | Reads bundles from assets or over HTTP (3 s connect timeout, 20 MB at most, 4 at a time, one download per URL). It checks each bundle against its `sha256=` digest, refuses empty or HTML answers, and keeps bundles in `files/bundles` (100 MB / 64 files, least recently used out first). It uses the kept copy when the network fails, but not after a 401, 403, 404 or 410. |
+| `BundleSource.java` | Reads bundles from assets or over HTTP (3 s connect timeout, 20 MB at most, 4 at a time, one download per URL). It checks each bundle against its `sha256=` digest, refuses empty or HTML answers, and keeps bundles in `files/bundles` (100 MB / 64 files). Preloaded bundles are pinned in `bundle-pins.properties` and evicted last; the rest go least recently used first. It uses the kept copy when the network fails, but not after a 401, 403, 404 or 410. |
 | `SuperAppStorageModule.java` | Key-value storage, one file per key in `files/superapp-storage`, written atomically; read and write errors reach the shell instead of looking like a missing key |
 | `SuperAppBundlesModule.java` | Queues preloads: `BundleSource` fetches and keeps a bundle without running it, one at a time, skipping bundles it already keeps with a matching digest |
-| `SuperAppCryptoModule.java` | Encrypts and decrypts the database with an AES-256-GCM key in the Android Keystore, created on first use and reused after |
+| `SuperAppCryptoModule.java` | Encrypts and decrypts the database and storage with AES-256-GCM keys in the Android Keystore, created on first use and reused after. A key Android has invalidated is deleted and replaced on the next save. |
 | `SuperAppIntegrityModule.java` | Verifies the registry's ECDSA P-256 signature with the public key in `assets/superapp-keys` |
 | `SuperAppNavigationModule.java`, `BackRouter.java` | Lets the shell take hardware Back while a mini-app page is open, and sends it the `superapp:back` event |
 | `SuperAppNetworkModule.java`, `Connectivity.java` | Whether the phone is online (a validated connection, not just a joined Wi-Fi), and a callback when that changes |
@@ -328,6 +328,7 @@ flowchart LR
 - Mini-app bundles are not in the APK, so a mini-app can be redeployed alone.
 - In debug builds only, `adb shell am start -n com.superapp.demo/.MainActivity --es bundle <url>` loads another shell from a URL instead.
 - Plain HTTP is allowed only in debug builds (`src/debug/res/xml/network_security_config.xml`); release builds need HTTPS.
+- Release builds are shrunk with R8 ([proguard-rules.pro](../android/app/proguard-rules.pro) keeps the Lynx classes its native code calls). The `staging` build type is a release build that trusts the dev CA from `npm run tls` (`src/staging/res/xml/network_security_config.xml`).
 
 ## Trust
 

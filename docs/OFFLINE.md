@@ -65,7 +65,7 @@ A mini-app works offline once it has been opened while online, or once it has be
 
 ### 3. Data stays on the phone
 
-The scores and the shared SQL database are saved with `SuperAppStorage`. The database is encrypted first, with an AES key kept in the Android Keystore, created the first time it is needed and reused after. That native module writes one file per key under `files/superapp-storage`, using a temporary file and a rename, so a crash cannot leave a half-written file. In the browser, where the module does not exist, the same code falls back to the demo server.
+The scores and the shared SQL database are saved with `SuperAppStorage`. Both are encrypted first, with AES keys kept in the Android Keystore (one for the database, one for storage), created the first time they are needed and reused after. The saved mini-app list is encrypted the same way. If a key is ever lost, the shell clears what it can no longer read and says so. That native module writes one file per key under `files/superapp-storage`, using a temporary file and a rename, so a crash cannot leave a half-written file. In the browser, where the module does not exist, the same code falls back to the demo server.
 
 ### 4. The shell knows when it is offline
 
@@ -106,7 +106,7 @@ sequenceDiagram
 
 | Part | Responsibility |
 |---|---|
-| `lynx-superapp` | saves the list (`CachedRegistryClient`), tracks online state and retries (`RegistrySync`, `NativeNetworkStatus`), retries failed mini-apps, versioned bundle URLs, device storage adapter (`NativeStorage`, `StorageSnapshots`), preloading (`Preloading`, `NativeBundlePreloader`), database encryption (`EncryptedSnapshots`, `NativeCipher`) |
+| `lynx-superapp` | saves the list (`CachedRegistryClient`), tracks online state and retries (`RegistrySync`, `NativeNetworkStatus`), retries failed mini-apps, versioned bundle URLs, device storage adapter (`NativeStorage`, `StorageSnapshots`), preloading (`Preloading`, `NativeBundlePreloader`), encryption (`EncryptedSnapshots`, `EncryptedStorage`, `NativeCipher`) |
 | Shell ([index.tsx](../shell/src/index.tsx), [App.tsx](../shell/src/App.tsx), [miniAppUi.tsx](../shell/src/miniAppUi.tsx)) | wires up those pieces, shows the offline banner and the *not available offline* message |
 | Android app ([android/](../android/app/src/main/java/com/superapp/demo)) | the `SuperAppStorage`, `SuperAppNetwork`, `SuperAppBundles` and `SuperAppCrypto` modules, the `superapp:network` event, the bundle fetcher that keeps and preloads copies |
 
@@ -128,7 +128,7 @@ To watch the update arrive, bump a mini-app's `version` in [registry/shared/regi
 ## Limits
 
 - Only mini-apps opened or preloaded while online are available offline. A first launch with no connection has nothing to preload.
-- Preloaded copies share the bundle cache's limits (100 MB, 64 files), so on a crowded cache the least recently used can be evicted.
+- Preloaded copies share the bundle cache's limits (100 MB, 64 files). They are kept before any other copy, so they go only if preloaded bundles alone exceed the limits.
 - Changes made offline stay on the phone. Nothing is synced to a server.
 - A saved list is used however old it is. The framework can refuse old copies (`maxAge`), but the demo does not set it, so a mini-app removed from the registry stays usable offline until the phone reconnects.
 - Offline support is in the Android app only. The browser version has no device storage or bundle copies.

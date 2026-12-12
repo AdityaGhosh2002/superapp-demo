@@ -1,0 +1,50 @@
+# Builds and tests the demo on every push to main and every pull request.
+# Actions are pinned to commits; the comment names the release.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  web:
+    name: Shell, registry and mini-apps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      # A throwaway signing pair: CI only checks that the app builds with keys in it.
+      - run: npm run keys -w @superapp/demo-registry
+      - name: Build the shell
+        run: npm run build -w @superapp/demo-shell
+        env:
+          # The emulator's address for the host machine; nothing connects to it here.
+          SUPERAPP_REGISTRY_URL: http://10.0.2.2:8080/api/miniapps
+      - name: Unit tests, debug APK, and a release APK through R8 (unsigned)
+        working-directory: android
+        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug assembleRelease

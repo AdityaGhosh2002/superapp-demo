@@ -13,7 +13,10 @@
     "test": "npm test --workspaces --if-present",
     "services": "concurrently -n registry,snake,dodge,controller,highscore,arcade,dashboard,promo,leaderboard \"npm run dev -w @superapp/demo-registry\" \"npm run serve -w @superapp/demo-snake\" \"npm run serve -w @superapp/demo-dodge\" \"npm run serve -w @superapp/demo-controller\" \"npm run serve -w @superapp/demo-highscore\" \"npm run serve -w @superapp/demo-arcade\" \"npm run serve -w @superapp/demo-dashboard\" \"npm run serve -w @superapp/demo-promo\" \"npm run serve -w @superapp/demo-leaderboard\"",
     "shell": "npm run dev -w @superapp/demo-shell",
-    "apk": "npm run keys -w @superapp/demo-registry && npm run build -w @superapp/demo-shell && node android/build-apk.mjs"
+    "apk": "npm run keys -w @superapp/demo-registry && npm run build -w @superapp/demo-shell && node android/build-apk.mjs debug",
+    "apk:release": "npm run keys -w @superapp/demo-registry && npm run build -w @superapp/demo-shell && node android/build-apk.mjs release",
+    "apk:staging": "npm run keys -w @superapp/demo-registry && npm run tls -w @superapp/demo-registry && node scripts/build-shell-https.mjs && node android/build-apk.mjs staging",
+    "https": "npm run tls -w @superapp/demo-registry && node scripts/https-proxy.mjs"
   },
   "dependencies": {
     "lynx-superapp": "^0.4.0"
