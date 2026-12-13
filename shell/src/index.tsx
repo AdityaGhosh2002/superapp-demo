@@ -4,6 +4,7 @@ import {
   CachedRegistryClient,
   EncryptedStorage,
   NativeBackButton,
+  NativeBundleEvents,
   NativeBundlePreloader,
   NativeCipher,
   NativeNetworkStatus,
@@ -15,10 +16,11 @@ import {
 import { App } from './App.js';
 import { recordHostCalls } from './callLog.js';
 import { reportDataReset } from './dataResets.js';
-import { renderError, renderLoading } from './miniAppUi.js';
+import { renderError, renderLoading, renderUnavailable } from './miniAppUi.js';
 import { AppRegistryClient } from './registryClient.js';
 import { ServerStorage } from './serverStorage.js';
 import { createSharedDatabase } from './sharedDatabase.js';
+import { telemetry } from './telemetry.js';
 
 // A stand-in for a real sign-in. Mini-apps with the `user` permission can read it.
 const DEMO_USER = { id: 'demo', name: 'Demo User' };
@@ -29,8 +31,9 @@ if (!registryUrl) {
 }
 // Where the app has no storage of its own (Lynx Explorer), the registry
 // server keeps mini-app data and the database instead.
-const storageUrl = registryUrl.replace(/\/api\/miniapps$/, '/api/storage');
-const databaseUrl = registryUrl.replace(/\/api\/miniapps$/, '/api/database');
+// The registry URL may name a channel (?channel=staging); these do not.
+const storageUrl = registryUrl.replace(/\/api\/miniapps(\?.*)?$/, '/api/storage');
+const databaseUrl = registryUrl.replace(/\/api\/miniapps(\?.*)?$/, '/api/database');
 
 // Offline support. In the Android app these use its native modules: data
 // stays on the phone, the last mini-app list is saved there, and the app
@@ -66,6 +69,8 @@ const backButton = new NativeBackButton();
 // arrives (on the first launch after install, the first list), so they open
 // offline before anyone has opened them. Does nothing in Lynx Explorer.
 const preloader = new NativeBundlePreloader();
+// How the app fetched each bundle (network, kept copy), for telemetry.
+const bundleEvents = new NativeBundleEvents();
 
 // Everything the shell customises is passed in here; the framework is not edited.
 root.render(
@@ -76,10 +81,13 @@ root.render(
     network={network}
     backButton={backButton}
     preloader={preloader}
+    bundleEvents={bundleEvents}
+    telemetry={telemetry}
     sql={() => createSharedDatabase(databaseUrl)}
     decorators={[recordHostCalls]}
     renderLoading={renderLoading}
     renderError={renderError}
+    renderUnavailable={renderUnavailable}
   >
     <App />
   </SuperAppProvider>,

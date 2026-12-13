@@ -72,10 +72,39 @@ import okhttp3.ResponseBody;
  * per bundle URL without its query, so preloading a new version of a
  * mini-app moves the pin off the old one. Pins outlive the process
  * (files/bundle-pins.properties); a 401/403/404/410 drops the pin too.
+ *
+ * Known-good releases ({@link #keepGood}): lynx-superapp asks to keep the
+ * release of a mini-app that last started and stayed up, so the shell can go
+ * back to it if a newer release keeps failing. They are pinned like
+ * preloads, in a map of their own (files/bundle-good.properties), so a
+ * preloaded new version and the known-good old one are both kept.
+ *
+ * Revoked mini-apps ({@link #forgetAll}): every kept version of a bundle URL
+ * is deleted. Kept files are named <hash of the URL without query>-<hash of
+ * the URL>, so all versions of one bundle share a prefix.
+ *
+ * Each fetch is reported to the {@link FetchListener}, which the activity
+ * turns into the superapp:bundle event for lynx-superapp's telemetry.
  */
 final class BundleSource {
     interface Result {
         void done(byte[] bytes, Throwable error);
+    }
+
+    /** How a bundle was fetched: source is "network", "cache" or "assets". */
+    interface FetchListener {
+        void fetched(String location, String source, boolean ok, long bytes, long durationMs, String error);
+    }
+
+    /** Bytes and where they came from. */
+    private static final class Fetched {
+        final byte[] bytes;
+        final String source;
+
+        Fetched(byte[] bytes, String source) {
+            this.bytes = bytes;
+            this.source = source;
+        }
     }
 
     static final int MAX_BUNDLE_BYTES = 20 * 1024 * 1024;
@@ -107,8 +136,12 @@ final class BundleSource {
             .build();
     private final File cacheFolder;
     private final File pinsFile;
+    private final File goodFile;
     /** Bundle URL without its query -> name of the kept file. Guarded by cacheLock. */
     private final Properties pins = new Properties();
+    /** The same, for known-good releases. Guarded by cacheLock. */
+    private final Properties good = new Properties();
+    private volatile FetchListener fetchListener;
     private final Object cacheLock = new Object();
     /** Requests waiting on a download already running, by URL. */
     private final Map<String, List<Result>> waiting = new HashMap<>();
@@ -122,10 +155,16 @@ final class BundleSource {
         // In files, not cache: Android may clear the cache folder when space is low.
         this.cacheFolder = new File(this.context.getFilesDir(), "bundles");
         this.pinsFile = new File(this.context.getFilesDir(), "bundle-pins.properties");
-        loadPins();
+        this.goodFile = new File(this.context.getFilesDir(), "bundle-good.properties");
+        loadPins(pins, pinsFile);
+        loadPins(good, goodFile);
         executor.allowCoreThreadTimeOut(true);
         preloads.allowCoreThreadTimeOut(true);
         active = this;
+    }
+
+    void setFetchListener(FetchListener listener) {
+        fetchListener = listener;
     }
 
     /**
@@ -133,14 +172,54 @@ final class BundleSource {
      * it. Returns null once queued, or why it was refused.
      */
     String preload(String location) {
+        return queueKeep(location, pins, pinsFile);
+    }
+
+    /**
+     * Keeps a mini-app's known-good release: pinned in its own map, and
+     * fetched if it is not kept yet. Returns null once queued, or why not.
+     */
+    String keepGood(String location) {
+        return queueKeep(location, good, goodFile);
+    }
+
+    /** Deletes every kept version of this bundle URL and its pins. Returns how many files went. */
+    int forgetAll(String location) {
+        if (location == null) {
+            return 0;
+        }
+        String prefix = prefixFor(location);
+        int deleted = 0;
+        synchronized (cacheLock) {
+            File[] files = cacheFolder.listFiles((dir, name) -> name.startsWith(prefix));
+            if (files != null) {
+                for (File file : files) {
+                    if (file.delete()) {
+                        deleted++;
+                    }
+                }
+            }
+            String key = pinKey(location);
+            if (pins.remove(key) != null) {
+                savePins(pins, pinsFile);
+            }
+            if (good.remove(key) != null) {
+                savePins(good, goodFile);
+            }
+        }
+        Log.i(TAG, "Revoked: deleted " + deleted + " kept copies of " + pinKey(location));
+        return deleted;
+    }
+
+    private String queueKeep(String location, Properties map, File mapFile) {
         if (location == null
                 || !(location.startsWith("http://") || location.startsWith("https://"))) {
-            return "only http(s) bundle URLs can be preloaded";
+            return "only http(s) bundle URLs can be kept";
         }
         if (shutDown) {
             return "the app is closing";
         }
-        pin(location);
+        pin(location, map, mapFile);
         try {
             preloads.execute(() -> preloadNow(location));
             return null;
@@ -188,17 +267,36 @@ final class BundleSource {
         }
         try {
             executor.execute(() -> {
-                byte[] bytes = null;
+                long started = System.nanoTime();
+                Fetched fetched = null;
                 Throwable error = null;
                 try {
-                    bytes = read(location);
+                    fetched = read(location);
                 } catch (Throwable failure) {
                     error = failure;
                 }
-                finish(location, bytes, error);
+                report(location, fetched, error, started);
+                finish(location, fetched == null ? null : fetched.bytes, error);
             });
         } catch (RejectedExecutionException rejected) {
             finish(location, null, rejected);
+        }
+    }
+
+    private void report(String location, Fetched fetched, Throwable error, long started) {
+        FetchListener listener = fetchListener;
+        if (listener == null || shutDown) {
+            return;
+        }
+        boolean remote = location.startsWith("http://") || location.startsWith("https://");
+        String source = fetched != null ? fetched.source : (remote ? "network" : "assets");
+        try {
+            listener.fetched(location, source, fetched != null,
+                    fetched == null ? 0 : fetched.bytes.length,
+                    (System.nanoTime() - started) / 1_000_000,
+                    error == null ? null : String.valueOf(error.getMessage()));
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "Fetch listener failed", failure);
         }
     }
 
@@ -234,7 +332,7 @@ final class BundleSource {
         }
     }
 
-    private byte[] read(String location) throws IOException {
+    private Fetched read(String location) throws IOException {
         if (location.startsWith("http://") || location.startsWith("https://")) {
             String expected = expectedDigest(location);
             try {
@@ -245,7 +343,7 @@ final class BundleSource {
                     throw new IOException(location + " does not match its digest");
                 }
                 keep(location, bytes);
-                return bytes;
+                return new Fetched(bytes, "network");
             } catch (FinalAnswer refused) {
                 // The server says no: do not fall back to an old copy.
                 forget(location);
@@ -256,11 +354,11 @@ final class BundleSource {
                     throw error;
                 }
                 Log.w(TAG, "Offline: using the copy kept on the device for " + location);
-                return kept;
+                return new Fetched(kept, "cache");
             }
         }
         try (InputStream in = context.getAssets().open(location)) {
-            return Streams.readAll(in);
+            return new Fetched(Streams.readAll(in), "assets");
         }
     }
 
@@ -345,8 +443,41 @@ final class BundleSource {
         return out.toByteArray();
     }
 
+    /** <16 hex of the hash of the URL without query>-<hash of the URL>. */
     private File fileFor(String location) {
-        return new File(cacheFolder, Hashing.sha256(location));
+        return new File(cacheFolder, prefixFor(location) + Hashing.sha256(location));
+    }
+
+    static String prefixFor(String location) {
+        return Hashing.sha256(pinKey(location)).substring(0, 16) + "-";
+    }
+
+    /** Before 0.6 files were named by the hash of the URL alone. Call with cacheLock held. */
+    private void migrate(String location, File file) {
+        if (file.exists()) {
+            return;
+        }
+        File old = new File(cacheFolder, Hashing.sha256(location));
+        if (old.exists()) {
+            String oldName = old.getName();
+            if (old.renameTo(file)) {
+                renamePinned(pins, pinsFile, oldName, file.getName());
+                renamePinned(good, goodFile, oldName, file.getName());
+            }
+        }
+    }
+
+    private void renamePinned(Properties map, File mapFile, String from, String to) {
+        boolean changed = false;
+        for (String key : map.stringPropertyNames()) {
+            if (from.equals(map.getProperty(key))) {
+                map.setProperty(key, to);
+                changed = true;
+            }
+        }
+        if (changed) {
+            savePins(map, mapFile);
+        }
     }
 
     private void keep(String location, byte[] bytes) {
@@ -380,6 +511,7 @@ final class BundleSource {
     private byte[] kept(String location) {
         synchronized (cacheLock) {
             File file = fileFor(location);
+            migrate(location, file);
             if (!file.exists()) {
                 return null;
             }
@@ -399,7 +531,10 @@ final class BundleSource {
             File file = fileFor(location);
             file.delete();
             if (pins.values().remove(file.getName())) {
-                savePins();
+                savePins(pins, pinsFile);
+            }
+            if (good.values().remove(file.getName())) {
+                savePins(good, goodFile);
             }
         }
     }
@@ -414,38 +549,40 @@ final class BundleSource {
         return location.substring(0, cut);
     }
 
-    private void pin(String location) {
+    private void pin(String location, Properties map, File mapFile) {
         synchronized (cacheLock) {
-            String name = fileFor(location).getName();
-            if (!name.equals(pins.getProperty(pinKey(location)))) {
-                pins.setProperty(pinKey(location), name);
-                savePins();
+            File file = fileFor(location);
+            migrate(location, file);
+            String name = file.getName();
+            if (!name.equals(map.getProperty(pinKey(location)))) {
+                map.setProperty(pinKey(location), name);
+                savePins(map, mapFile);
             }
         }
     }
 
-    private void loadPins() {
+    private void loadPins(Properties map, File mapFile) {
         synchronized (cacheLock) {
-            if (!pinsFile.exists()) {
+            if (!mapFile.exists()) {
                 return;
             }
-            try (FileInputStream in = new FileInputStream(pinsFile)) {
-                pins.load(in);
+            try (FileInputStream in = new FileInputStream(mapFile)) {
+                map.load(in);
             } catch (IOException | IllegalArgumentException error) {
                 // Only a preference for what to keep: start without pins.
-                Log.w(TAG, "Could not read the bundle pins", error);
-                pins.clear();
+                Log.w(TAG, "Could not read " + mapFile.getName(), error);
+                map.clear();
             }
         }
     }
 
     /** Call with cacheLock held. Written to a temporary file, then swapped in. */
-    private void savePins() {
-        File temp = new File(pinsFile.getPath() + ".tmp");
+    private void savePins(Properties map, File mapFile) {
+        File temp = new File(mapFile.getPath() + ".tmp");
         try (FileOutputStream out = new FileOutputStream(temp)) {
-            pins.store(out, "Preloaded bundles kept first");
+            map.store(out, "Bundles kept first");
             out.getFD().sync();
-            Files.move(temp.toPath(), pinsFile.toPath(),
+            Files.move(temp.toPath(), mapFile.toPath(),
                     StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException error) {
             Log.w(TAG, "Could not save the bundle pins", error);
@@ -469,6 +606,9 @@ final class BundleSource {
         }
         Set<String> pinned = new HashSet<>();
         for (Object name : pins.values()) {
+            pinned.add((String) name);
+        }
+        for (Object name : good.values()) {
             pinned.add((String) name);
         }
         for (String name : evictions(kept, pinned, MAX_KEPT_FILES, MAX_KEPT_BYTES)) {

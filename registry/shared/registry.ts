@@ -11,6 +11,9 @@ import type { RegistryEntry } from 'lynx-superapp/registry';
  * arcade page and its games work offline without having been opened. The
  * home widgets need no flag: they load on every launch.
  *
+ * owner: the team that answers for the mini-app. scripts/check-guardrails.mjs
+ * checks each owner asks only for the permissions it is allowed.
+ *
  * None of them imports another. They meet only through the host:
  *   controller --input:key event--> the running game
  *   the running game --game:score state, game:over event--> highscore, dashboard
@@ -21,6 +24,7 @@ import type { RegistryEntry } from 'lynx-superapp/registry';
 export const MINIAPPS: RegistryEntry[] = [
   {
     id: 'dashboard',
+    owner: 'team-platform',
     name: 'Stats',
     description: 'The game library on the home screen; opens into full stats.',
     version: '0.1.0',
@@ -32,6 +36,7 @@ export const MINIAPPS: RegistryEntry[] = [
   },
   {
     id: 'leaderboard',
+    owner: 'team-platform',
     name: 'Leaderboard',
     description: 'Top scores across every game, queried from the shared database.',
     version: '0.1.0',
@@ -43,6 +48,7 @@ export const MINIAPPS: RegistryEntry[] = [
   },
   {
     id: 'promo',
+    owner: 'team-growth',
     name: 'Promo',
     description: 'A third-party banner the shell does not trust with anything.',
     version: '0.1.0',
@@ -55,6 +61,7 @@ export const MINIAPPS: RegistryEntry[] = [
   },
   {
     id: 'arcade',
+    owner: 'team-games',
     name: 'Arcade',
     description: 'The page a game is played on, assembled from other mini-apps.',
     version: '0.1.0',
@@ -66,6 +73,7 @@ export const MINIAPPS: RegistryEntry[] = [
   },
   {
     id: 'snake',
+    owner: 'team-games',
     name: 'Snake',
     description: 'An open-source HTML5 game, run unmodified.',
     version: '0.1.0',
@@ -79,6 +87,7 @@ export const MINIAPPS: RegistryEntry[] = [
   },
   {
     id: 'dodge',
+    owner: 'team-games',
     name: 'Dodge',
     description: 'Slide left and right to avoid the falling blocks.',
     version: '0.1.0',
@@ -92,6 +101,7 @@ export const MINIAPPS: RegistryEntry[] = [
   },
   {
     id: 'controller',
+    owner: 'team-games',
     name: 'Controller',
     description: 'An on-screen arrow pad that stands in for a keyboard.',
     version: '0.1.0',
@@ -103,6 +113,7 @@ export const MINIAPPS: RegistryEntry[] = [
   },
   {
     id: 'highscore',
+    owner: 'team-platform',
     name: 'Scores',
     description: 'Live and best score for a game; opens into the score history.',
     version: '0.1.0',

@@ -4,6 +4,7 @@ import type { RegistryErrorCode } from 'lynx-superapp/host';
 
 import './App.css';
 import { Inspector } from './Inspector.js';
+import { Releases } from './Releases.js';
 import { useDataResets } from './dataResets.js';
 
 /**
@@ -27,6 +28,7 @@ export function App() {
     registryFetchedAt,
   } = useSuperApp();
   const [inspecting, setInspecting] = useState(false);
+  const [showingReleases, setShowingReleases] = useState(false);
   const [resets, dismissResets] = useDataResets();
 
   const home = widgets.filter((app) => app.tags?.includes('home'));
@@ -40,6 +42,9 @@ export function App() {
           </text>
           <view className="Pill" bindtap={() => setInspecting(true)}>
             <text className="Pill__text">Host calls</text>
+          </view>
+          <view className="Pill" bindtap={() => setShowingReleases(true)}>
+            <text className="Pill__text">Releases</text>
           </view>
         </view>
 
@@ -122,6 +127,7 @@ export function App() {
       )}
 
       {inspecting && <Inspector onClose={() => setInspecting(false)} />}
+      {showingReleases && <Releases onClose={() => setShowingReleases(false)} />}
 
       {/* Requested by a mini-app through host.toast; the shell owns the look. */}
       {toast && (

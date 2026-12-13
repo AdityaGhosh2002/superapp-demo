@@ -26,12 +26,29 @@ export class AppRegistryClient implements RegistryClient {
   }
 
   load() {
+    return this.client().load();
+  }
+
+  // What CachedRegistryClient asks: the rules and signing of the client chosen.
+  get policy() {
+    return this.client().policy;
+  }
+
+  get signed() {
+    return this.client().signed;
+  }
+
+  get lastSequence() {
+    return this.client().lastSequence;
+  }
+
+  private client(): RegistryClient {
     this.inner ??= NativeSignatureVerifier.available()
       ? new SignedRegistryClient(this.source, new NativeSignatureVerifier(), {
           // Remembers the newest list seen, so an older one is refused after a restart.
           storage: this.storage,
         })
       : new HttpRegistryClient(this.source);
-    return this.inner.load();
+    return this.inner;
   }
 }

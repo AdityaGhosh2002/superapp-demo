@@ -1,6 +1,7 @@
 package com.superapp.demo;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -71,5 +72,15 @@ public class BundleSourceTest {
         assertEquals("invalid", BundleSource.expectedDigest("http://h/a?sha256=zz"));
         assertNull(BundleSource.expectedDigest("http://h/a?v=1"));
         assertNull(BundleSource.expectedDigest("http://h/a"));
+    }
+
+    @Test
+    public void allVersionsOfABundleShareAFilePrefix() {
+        String prefix = BundleSource.prefixFor("https://h/a.bundle?v=1&sha256=ab");
+        assertEquals(17, prefix.length());
+        assertTrue(prefix.endsWith("-"));
+        assertEquals(prefix, BundleSource.prefixFor("https://h/a.bundle?v=2"));
+        assertEquals(prefix, BundleSource.prefixFor("https://h/a.bundle"));
+        assertNotEquals(prefix, BundleSource.prefixFor("https://h/b.bundle?v=1"));
     }
 }

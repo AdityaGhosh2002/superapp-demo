@@ -34,3 +34,6 @@ modern.config.local.*
 
 # Registry signing keys (scripts/keys.mjs). The private key must never be committed.
 .keys/
+
+# Published bundles, channels and test faults (scripts/releases). Build output.
+.releases/

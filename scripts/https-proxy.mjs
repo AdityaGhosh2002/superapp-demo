@@ -2,6 +2,7 @@
 // `staging` Android build, which refuses plain HTTP:
 //
 //   https://<this machine>:8443        -> http://localhost:8080        (registry)
+//   https://<this machine>:9090        -> http://localhost:8090        (published bundles)
 //   https://<this machine>:4104..4111  -> http://localhost:3104..3111  (mini-apps)
 //
 // Run `npm run services` first, then `npm run https`. The certificate comes
@@ -19,7 +20,7 @@ const credentials = {
   cert: readFileSync(path.join(tls, 'server.pem')),
 };
 
-const routes = [[8443, 8080]];
+const routes = [[8443, 8080], [9090, 8090]];
 for (let port = 3104; port <= 3111; port++) {
   routes.push([port + 1000, port]);
 }

@@ -125,6 +125,26 @@ public class MainActivity extends Activity {
         });
 
         lynxView = builder.build(this);
+        // Tell the shell how each bundle was fetched (lynx-superapp's
+        // NativeBundleEvents turns this into bundle.fetch telemetry).
+        bundles.setFetchListener((location, source, ok, bytes, durationMs, error) ->
+                runOnUiThread(() -> {
+                    if (destroyed || lynxView == null) {
+                        return;
+                    }
+                    JavaOnlyMap payload = new JavaOnlyMap();
+                    payload.putString("url", location);
+                    payload.putString("source", source);
+                    payload.putBoolean("ok", ok);
+                    payload.putDouble("bytes", bytes);
+                    payload.putDouble("durationMs", durationMs);
+                    if (error != null) {
+                        payload.putString("error", error);
+                    }
+                    JavaOnlyArray params = new JavaOnlyArray();
+                    params.pushMap(payload);
+                    lynxView.sendGlobalEvent("superapp:bundle", params);
+                }));
         setContentView(lynxView, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         String override = BuildConfig.DEBUG ? getIntent().getStringExtra(EXTRA_BUNDLE) : null;
