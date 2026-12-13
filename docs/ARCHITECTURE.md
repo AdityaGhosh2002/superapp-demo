@@ -35,6 +35,7 @@ flowchart TB
   subgraph Computer["Computer on the same network"]
     Registry["Registry server, Modern.js, :8080<br/>/api/miniapps"]
     Bundles["Mini-app bundle servers<br/>:3104 - :3111, one each"]
+    Artifacts["Artifact server, :8090<br/>released bundles, by version"]
   end
 
   Shell --> FW
@@ -42,6 +43,7 @@ flowchart TB
   FW -- "list of mini-apps" --> Registry
   FW -- "storage, database,<br/>saved list" --> Modules --> Files
   Native -- "lazy bundles" --> Bundles
+  Native -- "released bundles<br/>(?channel= lists)" --> Artifacts
   Native --> Files
 ```
 
@@ -49,7 +51,7 @@ Three things are deployed separately:
 
 - **The shell** is one Lynx bundle. In the Android app it is packed into the APK.
 - **Each mini-app** is its own project, built into its own bundle and served from its own port. The shell never imports one.
-- **The registry server** says which mini-apps exist and where their bundles are.
+- **The registry server** says which mini-apps exist and where their bundles are. With `?channel=staging` it lists fixed releases from a channel, served by the artifact server, instead of the dev servers (see [Releases](#releases)).
 
 The app keeps everything it needs to run on the phone: a copy of each mini-app bundle it has loaded, the last mini-app list, mini-app storage and the SQL database. That is what lets it work offline (see [Working offline](#working-offline)). In Lynx Explorer, which has none of the app's native modules, mini-app storage and the database go to the registry server instead (`/api/storage`, `/api/database`, kept in `registry/.data/`).
 
@@ -129,6 +131,12 @@ Every row comes from a SQL query on the shared `plays` table, which the highscor
 <img src="screenshots/07-host-calls.png" width="300" alt="Host call inspector">
 
 The shell passes `traceHostCalls` as a host decorator, so every call any mini-app makes is recorded: who called, what, whether it was allowed, and for SQL the statement text and how long it took. This is the shell's code; no mini-app knows it is being traced.
+
+### Releases screen
+
+<img src="screenshots/13-releases.png" width="300" alt="Releases screen">
+
+The "Releases" button shows what the shell is running: its own version and host API version, the sequence of the registry list, each mini-app with the release that runs and why (listed, a fallback after failures, or unavailable), and the latest telemetry events. See [Releases](#releases).
 
 ## How the mini-apps talk
 
@@ -315,10 +323,10 @@ flowchart LR
 | File | Role |
 |---|---|
 | `DemoApplication.java` | Starts Lynx and its services; registers the `SuperAppStorage`, `SuperAppNetwork`, `SuperAppIntegrity` and `SuperAppNavigation` native modules |
-| `MainActivity.java` | The one screen: a `LynxView` running the shell, its bundle fetchers, the connectivity events and hardware Back; tears them down in order |
-| `BundleSource.java` | Reads bundles from assets or over HTTP (3 s connect timeout, 20 MB at most, 4 at a time, one download per URL). It checks each bundle against its `sha256=` digest, refuses empty or HTML answers, and keeps bundles in `files/bundles` (100 MB / 64 files). Preloaded bundles are pinned in `bundle-pins.properties` and evicted last; the rest go least recently used first. It uses the kept copy when the network fails, but not after a 401, 403, 404 or 410. |
+| `MainActivity.java` | The one screen: a `LynxView` running the shell, its bundle fetchers, the connectivity events and hardware Back; tears them down in order. Sends `superapp:bundle` after each bundle fetch (url, network or kept copy, ok, bytes, time, error) for the shell's telemetry |
+| `BundleSource.java` | Reads bundles from assets or over HTTP (3 s connect timeout, 20 MB at most, 4 at a time, one download per URL). It checks each bundle against its `sha256=` digest, refuses empty or HTML answers, and keeps bundles in `files/bundles` (100 MB / 64 files). Preloaded bundles are pinned in `bundle-pins.properties`, and each mini-app's known-good release in `bundle-good.properties`; both are evicted last, the rest least recently used first. Kept files are named by a hash of the bundle URL without its query, then of the full URL, so every version of one mini-app shares a prefix and can be deleted together. It uses the kept copy when the network fails, but not after a 401, 403, 404 or 410. At most 64 loads wait at once; more are refused. |
 | `SuperAppStorageModule.java` | Key-value storage, one file per key in `files/superapp-storage`, written atomically; read and write errors reach the shell instead of looking like a missing key |
-| `SuperAppBundlesModule.java` | Queues preloads: `BundleSource` fetches and keeps a bundle without running it, one at a time, skipping bundles it already keeps with a matching digest |
+| `SuperAppBundlesModule.java` | Queues preloads: `BundleSource` fetches and keeps a bundle without running it, one at a time, skipping bundles it already keeps with a matching digest. `keep(url)` pins a known-good release; `forget(url)` deletes every kept version of a revoked mini-app |
 | `SuperAppCryptoModule.java` | Encrypts and decrypts the database and storage with AES-256-GCM keys in the Android Keystore, created on first use and reused after. A key Android has invalidated is deleted and replaced on the next save. |
 | `SuperAppIntegrityModule.java` | Verifies the registry's ECDSA P-256 signature with the public key in `assets/superapp-keys` |
 | `SuperAppNavigationModule.java`, `BackRouter.java` | Lets the shell take hardware Back while a mini-app page is open, and sends it the `superapp:back` event |
@@ -329,6 +337,23 @@ flowchart LR
 - In debug builds only, `adb shell am start -n com.superapp.demo/.MainActivity --es bundle <url>` loads another shell from a URL instead.
 - Plain HTTP is allowed only in debug builds (`src/debug/res/xml/network_security_config.xml`); release builds need HTTPS.
 - Release builds are shrunk with R8 ([proguard-rules.pro](../android/app/proguard-rules.pro) keeps the Lynx classes its native code calls). The `staging` build type is a release build that trusts the dev CA from `npm run tls` (`src/staging/res/xml/network_security_config.xml`).
+
+## Releases
+
+```mermaid
+flowchart LR
+  CLI["npm run release<br/>publish, promote, rollback,<br/>disable, revoke"] --> CH[("registry/.releases<br/>channels/*.json<br/>artifacts/id/version-digest")]
+  CH --> REG["Registry<br/>/api/miniapps?channel=staging<br/>signed, sequence goes up"]
+  CH --> ART["Artifact server :8090"]
+  REG --> SH["Shell<br/>ReleaseManager picks a release"]
+  SH -- "bundle URL with sha256" --> ART
+  SH -- "telemetry" --> LOG["Releases screen,<br/>Logcat [superapp] lines"]
+```
+
+- A channel file holds, per mini-app, the current release, earlier ones, a status (active, disabled, revoked, deprecated) and an audit log. The registry lists the current release with up to three earlier ones as `fallbacks`.
+- In the shell, the framework's `ReleaseManager` picks the release to run: the listed one if this shell (1.0.0, host API 1.1) can run it and it has not failed three starts in a row, otherwise the newest fallback that can, preferring the last known-good one. A release becomes known good after 5 seconds up or on `host.ready()`.
+- Every decision and load is reported as telemetry: the shell keeps the last 100 events for the Releases screen and logs each one to Logcat, which is what the Android deploy tests ([scripts/e2e/android.mjs](../scripts/e2e/android.mjs)) read.
+- `npm run check` holds every team to [guardrails.json](../guardrails.json): owners, permissions, bundle size budgets and event topic namespaces.
 
 ## Trust
 

@@ -209,13 +209,48 @@ adb install -r android/dist/app-staging.apk
 
 Never ship the staging build: it trusts the dev CA, whose private key sits on this computer.
 
+### Shipping releases
+
+The registry can serve fixed releases from channels instead of whatever was built last, which is how a team would ship. `npm run release` is a small stand-in for a deployment control plane:
+
+```sh
+npm run build
+npm run release -- publish --all --channel staging          # store every bundle, make it current
+npm run release -- publish promo --version 0.2.0            # one mini-app, a new version (staging by default)
+npm run release -- promote promo --from staging --to production
+npm run release -- rollback promo --to 0.1.0                # a new list with a higher sequence
+npm run release -- disable promo                            # also: enable, revoke, deprecate
+npm run release -- status
+```
+
+- Every published bundle is copied once into `registry/.releases/artifacts/<id>/<version>-<digest>.lynx.bundle` and never changed: publishing the same version with other bytes is refused. The artifact server (`scripts/artifacts-server.mjs`, port 8090, started by `npm run services`) serves them, so any earlier release can come back.
+- Each channel (`registry/.releases/channels/<name>.json`) records the current release of each mini-app, the ones before it, its status, a sequence that only goes up, and an audit log of who changed what.
+- The registry answers `GET /api/miniapps?channel=staging` from that file: the current release, up to three earlier ones as `fallbacks`, the status, all signed with the channel's sequence. Without `?channel` it serves the development list as before.
+- A rollback publishes forward: a new list, with a higher sequence, that lists the earlier release. Phones refuse an old signed list, so a rollback can never be a replay.
+- To point a shell at a channel, build it with `SUPERAPP_REGISTRY_URL=http://<computer>:8080/api/miniapps?channel=staging`.
+
+In the app, the shell (version 1.0.0, from [shell/package.json](shell/package.json)) runs the newest listed release it can and keeps the last one that worked:
+
+<img src="docs/screenshots/13-releases.png" width="230" align="right" alt="The Releases screen">
+
+- **Compatibility.** A release published with `--min-shell 2.0.0` or `--host-api 1.2` is not loaded by this shell; the newest earlier release that fits runs instead, or the shell says the mini-app needs a newer app.
+- **Known good, crash loops.** A release counts as good once it has stayed up 5 seconds, or at once when it calls `host.ready()` (Promo does). A release that fails three starts in a row is not started again: the shell runs the known-good one, whose bundle the phone keeps even when its cache is full.
+- **Disabled and revoked.** A disabled mini-app shows "switched off for now"; a revoked one also has every kept copy deleted from the phone.
+- **Releases screen.** The "Releases" button on the home screen shows the shell and host API versions, the registry list's sequence, which release of each mini-app runs and why, and the latest telemetry events. The same events go to Logcat as `[superapp] <type> {...}` lines; a real app would send them to its analytics.
+
+<br clear="right">
+
+**Guardrails.** `npm run check` (also in CI) checks the registry against [guardrails.json](guardrails.json): every mini-app has an owner, each owner publishes only its ids and asks only for the permissions it is allowed, bundles stay within size budgets (40 KB, 16 KB gzipped; preloaded ones 150 KB together; the shell 2 MB), event topics are `namespace:name` and published only by the team owning the namespace, and no mini-app uses `NativeModules` directly.
+
+**Deploy tests on Android.** `npm run e2e:android` runs the release cycle on an emulator: it publishes to a fresh `e2e` channel, installs a debug build pointed at it, and for each scenario changes the registry, restarts the app and checks what the app did from its telemetry in Logcat. Lynx draws its own views, which `uiautomator` cannot read, so the screen is saved as screenshots in `android/dist/e2e/` to look at. It needs `npm run services` running and one emulator or device on adb, and reinstalls the app (its data is lost).
+
 ### Trying a local change to the framework
 
 With the framework repository cloned next to this one:
 
 ```sh
 npm install ../lynx-superapp --install-links   # a copy of the local checkout
-npm install lynx-superapp@^0.5.0               # back to the published version
+npm install lynx-superapp@^0.6.0               # back to the published version
 ```
 
 ## What has been verified
@@ -223,6 +258,8 @@ npm install lynx-superapp@^0.5.0               # back to the published version
 On the Android emulator (Android 14, x86_64) with the APK built here: the home screen, both games with the on-screen controller, live scores, high-score toasts, the stats page, the SQL leaderboard, data surviving an app restart, and updating a mini-app without rebuilding the APK. For offline use: losing the connection with the app open, restarting in airplane mode, opening cached and never-opened mini-apps offline, reconnecting (automatic retry and an updated mini-app), and the server going down while the phone stays online. It has not been run on a physical phone or on iOS, and the query times in the screenshots are laptop speeds.
 
 Also on the emulator: preloading on a fresh install (Snake opened offline without ever being opened online); the database encrypted with a Keystore key created on first use, read back after a restart, and an older unencrypted database converted with its scores intact; the signed list is accepted, a list tampered with after signing is refused, a bundle with a wrong digest fails alone, and hardware Back closes a page and then the app. In 0.5: mini-app storage and the saved list encrypted (older plain values converted), damaged stored data cleared with the notice shown, the release build with R8 starting and refusing plain HTTP (signed with a throwaway keystore), and the staging build loading the signed list and the bundles over HTTPS and running Snake.
+
+In 0.6, with `npm run e2e:android` (the last full run passed 11 of 12; scenario 3 timed out while a Gradle build was running alongside the emulator, and passed when re-run alone): a fresh install loading a release channel; a new release replacing the old one; a release that crashes on start failing three times and the known-good one running instead, also after a restart; a rollback published as a newer list; a corrupted bundle refused; a release for a newer shell skipped for the newest compatible one; a disabled mini-app showing its message (checked on the screenshot); the registry down, the bundle server down, an oversized answer and a stalled registry each falling back to what the phone kept; and a revoked mini-app hidden with its kept bundles deleted. The staging build (R8) keeps the new `keep` and `forget` native methods.
 
 Not reproduced on a device: a Keystore key actually invalidated by Android (the recovery path was exercised by damaging the stored data instead), and eviction of pinned bundles from a full cache (covered by the unit tests only).
 
