@@ -26,8 +26,11 @@ export function renderUnavailable(app: MiniAppManifest, unavailable: Unavailable
   }[unavailable.reason];
   return (
     <view className="Remote__state">
-      <text className="Remote__title">{title}</text>
-      <text className="Remote__hint">{hint}</text>
+      {/* One label for screen readers. */}
+      <view accessibility-element accessibility-label={`${title}. ${hint}`}>
+        <text className="Remote__title">{title}</text>
+        <text className="Remote__hint">{hint}</text>
+      </view>
       {retry && (
         <view className="Remote__retry" bindtap={retry}>
           <text className="Remote__retryText">Try again</text>
