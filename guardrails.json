@@ -1,0 +1,30 @@
+{
+  "$comment": "Team guardrails, checked in CI by scripts/check-guardrails.mjs. Sizes in bytes.",
+  "requireOwner": true,
+  "owners": {
+    "team-games": {
+      "ids": ["arcade", "snake", "dodge", "controller"],
+      "permissions": ["catalog", "embed", "events", "state"]
+    },
+    "team-platform": {
+      "ids": ["dashboard", "leaderboard", "highscore"],
+      "permissions": ["catalog", "events", "sql", "state", "storage", "toast"]
+    },
+    "team-growth": {
+      "ids": ["promo"],
+      "permissions": []
+    }
+  },
+  "budgets": {
+    "default": { "bytes": 40960, "gzipBytes": 16384 }
+  },
+  "preloadBudget": { "bytes": 153600, "gzipBytes": 61440 },
+  "shellBudget": { "bytes": 2097152 },
+  "topics": {
+    "pattern": "^[a-z]+:[a-z-]+$",
+    "publishers": {
+      "game": ["team-games"],
+      "input": ["team-games"]
+    }
+  }
+}

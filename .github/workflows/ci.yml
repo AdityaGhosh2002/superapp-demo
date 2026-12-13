@@ -23,6 +23,8 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npm test
+      - name: Team guardrails (owners, permissions, bundle budgets, event topics)
+        run: npm run check
 
   android:
     name: Android app
@@ -37,6 +39,8 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          # Cached dependencies also spare Maven Central, which rate-limits CI runners.
+          cache: gradle
       - run: npm ci
       # A throwaway signing pair: CI only checks that the app builds with keys in it.
       - run: npm run keys -w @superapp/demo-registry

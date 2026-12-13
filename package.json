@@ -17,7 +17,8 @@
     "apk:release": "npm run keys -w @superapp/demo-registry && npm run build -w @superapp/demo-shell && node android/build-apk.mjs release",
     "apk:staging": "npm run keys -w @superapp/demo-registry && npm run tls -w @superapp/demo-registry && node scripts/build-shell-https.mjs && node android/build-apk.mjs staging",
     "https": "npm run tls -w @superapp/demo-registry && node scripts/https-proxy.mjs",
-    "release": "node scripts/releases/cli.mjs"
+    "release": "node scripts/releases/cli.mjs",
+    "check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/check-guardrails.mjs"
   },
   "dependencies": {
     "lynx-superapp": "^0.5.0"
