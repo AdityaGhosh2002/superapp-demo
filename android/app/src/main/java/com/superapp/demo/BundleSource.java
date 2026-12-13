@@ -47,7 +47,8 @@ import okhttp3.ResponseBody;
  * - Kept copies are capped at {@link #MAX_KEPT_BYTES} and {@link #MAX_KEPT_FILES};
  *   the least recently used go first (old ?v= versions age out this way).
  * - At most {@link #THREADS} downloads run at once, and concurrent requests
- *   for the same URL share one download.
+ *   for the same URL share one download. At most {@link #MAX_QUEUED_LOADS}
+ *   more wait; past that a load fails at once instead of queueing without end.
  *
  * Digests: a URL with sha256=<hex> (lynx-superapp adds it from the signed
  * mini-app list) must deliver exactly those bytes. A bundle that does not
@@ -81,6 +82,8 @@ final class BundleSource {
     static final long MAX_KEPT_BYTES = 100L * 1024 * 1024;
     static final int MAX_KEPT_FILES = 64;
     static final int THREADS = 4;
+    /** Loads waiting for a download slot; more fail at once. */
+    static final int MAX_QUEUED_LOADS = 64;
     /** More than the registry may list, so one list never overflows the queue. */
     static final int MAX_QUEUED_PRELOADS = 256;
 
@@ -94,7 +97,7 @@ final class BundleSource {
     private static final String TAG = "SuperApp";
     private final Context context;
     private final ThreadPoolExecutor executor = new ThreadPoolExecutor(
-            THREADS, THREADS, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>());
+            THREADS, THREADS, 30, TimeUnit.SECONDS, new LinkedBlockingQueue<>(MAX_QUEUED_LOADS));
     // Short connect timeout: an unreachable server should fall back to the
     // kept copy quickly instead of leaving a blank screen.
     private final OkHttpClient http = new OkHttpClient.Builder()
